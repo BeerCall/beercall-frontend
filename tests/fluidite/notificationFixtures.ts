@@ -705,8 +705,7 @@ finally:
 `) as string;
 }
 
-export function addFailureConstraint(marker: string): string {
-    const name = 'e2e_notify_fail_' + Date.now().toString(36);
+export function addFailureConstraint(marker: string, name: string): void {
     runPython(`
 from db.database import engine
 from sqlalchemy import text
@@ -714,7 +713,6 @@ with engine.begin() as connection:
     connection.execute(text(${pyJson(`ALTER TABLE proof_photo_comments ADD CONSTRAINT ${name} CHECK (content <> '${marker}')`)}))
 print('CONSTRAINT_ADDED')
 `);
-    return name;
 }
 
 export function dropFailureConstraint(name: string): void {

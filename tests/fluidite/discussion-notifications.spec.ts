@@ -314,9 +314,9 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
             && frame.action === 'CREATE' && frame.comment_id === cId);
 
         const marker = `E2E fail ${n}`;
-        let constraint: string | null = null;
+        const constraint = 'e2e_notify_fail_' + n.replace(/[^a-z0-9]/gi, '');
         try {
-            constraint = fixtures.addFailureConstraint(marker);
+            fixtures.addFailureConstraint(marker, constraint);
             const failed = await request.post(fixtures.commentPath(failureApero.aperoId, failureApero.ownerId), {
                 headers: {Authorization: `Bearer ${aSession}`}, data: {content: marker},
             });
@@ -324,7 +324,7 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
             expect(fixtures.countFixtureComments(failureApero.aperoId, marker)).toBe(0);
             expect(fixtures.countFixtureEvents(failureApero.aperoId)).toBe(0);
         } finally {
-            if (constraint) fixtures.dropFailureConstraint(constraint);
+            fixtures.dropFailureConstraint(constraint);
         }
 
         const deleted = fixtures.insertDeletedBeforeDispatch(failureApero, owner.id);
