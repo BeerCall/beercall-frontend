@@ -1,7 +1,7 @@
 import {test, expect} from './base';
 import {assertReleaseIsolation} from './releaseIsolation';
 import * as fixtures from './notificationFixtures';
-import type {EventRecord, UserSnapshot} from './notificationFixtures';
+import type {AperoFixture, EventRecord, UserSnapshot, Watcher} from './notificationFixtures';
 
 const OWNER = 'FluiditeUser_1';
 const A = 'FluiditeDemo';
@@ -60,9 +60,18 @@ function tmpLabel(prefix: string): string {
     return `${prefix} ${nonce()}`;
 }
 
+function ids(values: Array<number | undefined>): number[] {
+    return values.filter((value): value is number => typeof value === 'number');
+}
+
+function photos(values: Array<string | undefined>): string[] {
+    return values.filter((value): value is string => typeof value === 'string');
+}
+
 test('C1 — discussion recipients and owner reply', async ({browser, request}) => {
     test.setTimeout(240_000);
-    assertReleaseIsolation(process.env.FLUIDITE_BASE_URL);
+    const baseURL = process.env.FLUIDITE_BASE_URL;
+    assertReleaseIsolation(baseURL);
     const n = nonce();
     const tokens: Record<string, string | null> = {
         [OWNER]: token(`c1-${n}-p`), [A]: token(`c1-${n}-a`), [B]: token(`c1-${n}-b`),
@@ -70,13 +79,17 @@ test('C1 — discussion recipients and owner reply', async ({browser, request}) 
     };
     const users = fixtures.snapshotUsers([OWNER, A, B, C, D]);
     const membership = fixtures.snapshotMembership([B]);
-    fixtures.setPushTokens(tokens);
-    const apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C1'), OWNER);
-    const other = fixtures.createDiscussionApero(tmpLabel('E2E notify C1 other'), D);
     const watch = fixtures.createConsumerWatch();
-    const watcher = await fixtures.openWatcher(browser, request, WATCHER);
     const eventIds: string[] = [];
+    let apero: AperoFixture | null = null;
+    let other: AperoFixture | null = null;
+    let watcher: Watcher | null = null;
+    let failure: unknown = null;
     try {
+        fixtures.setPushTokens(tokens);
+        apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C1'), OWNER);
+        other = fixtures.createDiscussionApero(tmpLabel('E2E notify C1 other'), D);
+        watcher = await fixtures.openWatcher(browser, request, WATCHER, baseURL);
         watch.assertStable('C1 start');
         const ownerSession = await fixtures.accessToken(request, OWNER);
         const aSession = await fixtures.accessToken(request, A);
@@ -95,7 +108,7 @@ test('C1 — discussion recipients and owner reply', async ({browser, request}) 
         const firstEvent = fixtures.eventForComment(first.id);
         eventIds.push(firstEvent.id);
         await assertEventTokens(firstEvent.id, [tokens[OWNER]!]);
-        expect(recipients(firstEvent).sort()).toEqual([owner.id].sort());
+        expect(recipients(firstEvent)).toEqual([owner.id]);
         await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
             && frame.action === 'CREATE' && frame.comment_id === first.id);
 
@@ -126,6 +139,18 @@ test('C1 — discussion recipients and owner reply', async ({browser, request}) 
         await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
             && frame.action === 'DELETE' && frame.comment_id === second.id);
 
+        const afterDelete = await fixtures.postComment(request, aSession, apero, 'Après suppression B');
+        const afterDeleteEvent = fixtures.eventForComment(afterDelete.id);
+        eventIds.push(afterDeleteEvent.id);
+        await assertEventTokens(afterDeleteEvent.id, [tokens[OWNER]!]);
+        expect(recipients(afterDeleteEvent)).toEqual([owner.id]);
+
+        const bRestored = await fixtures.postComment(request, bSession, apero, 'B contribue à nouveau');
+        const bRestoredEvent = fixtures.eventForComment(bRestored.id);
+        eventIds.push(bRestoredEvent.id);
+        await assertEventTokens(bRestoredEvent.id, [tokens[OWNER]!, tokens[A]!]);
+        expect(recipients(bRestoredEvent).sort()).toEqual([owner.id, a.id].sort());
+
         const otherComment = await fixtures.postComment(request, aSession, other, 'Autre photo apéro');
         const otherEvent = fixtures.eventForComment(otherComment.id);
         eventIds.push(otherEvent.id);
@@ -146,20 +171,28 @@ test('C1 — discussion recipients and owner reply', async ({browser, request}) 
         await assertEventTokens(noTokenEvent.id, [tokens[OWNER]!]);
         expect(recipients(noTokenEvent).sort()).toEqual([owner.id, b.id].sort());
 
-        fixtures.assertNoPrivateFields(watcher.frames, Object.values(tokens).filter((value): value is string => Boolean(value)));
+        fixtures.assertNoPrivateFields(watcher.frames, Object.values(tokens)
+            .filter((value): value is string => Boolean(value)));
         watch.assertStable('C1 end');
+    } catch (error) {
+        failure = error;
+        throw error;
     } finally {
-        await watcher.close('C1-watcher');
-        fixtures.restoreMembership(membership);
-        fixtures.restoreUsers(users);
-        fixtures.cleanupDiscussionFixtures([apero.aperoId, other.aperoId],
-            [apero.photoPath, other.photoPath], eventIds);
+        await fixtures.cleanupIndependent([
+            async () => { if (watcher) await watcher.close('C1-watcher'); },
+            () => fixtures.restoreMembership(membership),
+            () => fixtures.restoreUsers(users),
+            () => fixtures.cleanupDiscussionFixtures(
+                ids([apero?.aperoId, other?.aperoId]),
+                photos([apero?.photoPath, other?.photoPath]), eventIds),
+        ], failure);
     }
 });
 
 test('C2 — discussion durable outcomes and privacy', async ({browser, request}) => {
     test.setTimeout(240_000);
-    assertReleaseIsolation(process.env.FLUIDITE_BASE_URL);
+    const baseURL = process.env.FLUIDITE_BASE_URL;
+    assertReleaseIsolation(baseURL);
     const n = nonce();
     const tokens: Record<string, string | null> = {
         [OWNER]: token(`c2-${n}-p`), [A]: token(`c2-${n}-a`), [B]: token(`c2-${n}-b`),
@@ -168,12 +201,17 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
     };
     const users = fixtures.snapshotUsers([OWNER, A, B, C, D, E, F]);
     const membership = fixtures.snapshotMembership([F]);
-    fixtures.setPushTokens(tokens);
-    const apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C2'), OWNER);
     const watch = fixtures.createConsumerWatch();
-    const watcher = await fixtures.openWatcher(browser, request, WATCHER);
     const eventIds: string[] = [];
+    let apero: AperoFixture | null = null;
+    let negativeApero: AperoFixture | null = null;
+    let watcher: Watcher | null = null;
+    let failure: unknown = null;
     try {
+        fixtures.setPushTokens(tokens);
+        apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C2'), OWNER);
+        negativeApero = fixtures.createDiscussionApero(tmpLabel('E2E notify C2 negatives'), OWNER);
+        watcher = await fixtures.openWatcher(browser, request, WATCHER, baseURL);
         watch.assertStable('C2 start');
         const sessions = {
             [A]: await fixtures.accessToken(request, A),
@@ -186,10 +224,15 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         const previousSessions: Array<[string, string]> = [A, B, C, D, F].map((username) => [
             username, sessions[username as keyof typeof sessions],
         ]);
+        const preparationEvents: string[] = [];
         for (const [username, session] of previousSessions) {
             const comment = await fixtures.postComment(request, session, apero, `Précédent ${username}`);
-            eventIds.push(fixtures.eventForComment(comment.id).id);
+            const event = fixtures.eventForComment(comment.id);
+            eventIds.push(event.id);
+            preparationEvents.push(event.id);
         }
+        for (const eventId of preparationEvents) await fixtures.waitForEventDispatched(eventId);
+
         fixtures.setPushTokens({[D]: null});
         fixtures.setSquadMembership([F], false);
         fixtures.setSinkScenario(tokens[OWNER]!, 'accepted');
@@ -212,21 +255,18 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         const b = byUsername(users).get(B)!;
         const c = byUsername(users).get(C)!;
         const d = byUsername(users).get(D)!;
-        const event = await waitForCompleted(targetEvent.id, [owner.id, b.id, c.id]);
-        const finalEvent = await fixtures.waitForEventDispatched(event.id);
+        const completed = await waitForCompleted(targetEvent.id, [owner.id, b.id, c.id]);
+        const finalEvent = await fixtures.waitForEventDispatched(completed.id);
         const finalRecords = await fixtures.readSinkRecords();
-        const finalTokenSet = fixtures.tokensForEvent(finalRecords, finalEvent.id);
-        expect(new Set(finalTokenSet)).toEqual(new Set(targetTokens));
-        expect(fixtures.recordsForEvent(finalRecords, finalEvent.id)
-            .filter((record) => record.token === tokens[A]!)).toHaveLength(1);
-        expect(fixtures.recordsForEvent(finalRecords, finalEvent.id)
-            .filter((record) => record.token === tokens[B]!).length).toBeGreaterThanOrEqual(2);
-        expect(fixtures.recordsForEvent(finalRecords, finalEvent.id)
-            .filter((record) => record.token === tokens[OWNER]!)).toHaveLength(1);
-        expect(fixtures.recordsForEvent(finalRecords, finalEvent.id)
-            .filter((record) => record.token === tokens[C]!)).toHaveLength(1);
-        expect(fixtures.recordsForEvent(finalRecords, finalEvent.id)
-            .filter((record) => record.token === tokens[E]!)).toHaveLength(0);
+        expect(new Set(fixtures.tokensForEvent(finalRecords, finalEvent.id))).toEqual(new Set(targetTokens));
+        const countFor = (tokenValue: string): number => fixtures.recordsForEvent(finalRecords, finalEvent.id)
+            .filter((record) => record.token === tokenValue).length;
+        expect(countFor(tokens[A]!)).toBe(1);
+        expect(countFor(tokens[B]!)).toBeGreaterThanOrEqual(2);
+        expect(countFor(tokens[B]!)).toBeLessThanOrEqual(6);
+        expect(countFor(tokens[OWNER]!)).toBe(1);
+        expect(countFor(tokens[C]!)).toBe(1);
+        expect(countFor(tokens[E]!)).toBe(0);
         expect(recipients(finalEvent)).not.toContain(byUsername(users).get(E)!.id);
         expect(recipients(finalEvent)).not.toContain(byUsername(users).get(F)!.id);
         expect(recipients(finalEvent)).toContain(d.id);
@@ -235,33 +275,79 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         expect(reasons[String(d.id)]).toBe('no_token');
         expect(completedIds(finalEvent).sort()).toEqual([owner.id, b.id, c.id].sort());
 
-        fixtures.assertNoPrivateFields(watcher.frames, Object.values(tokens).filter((value): value is string => Boolean(value)));
-        fixtures.assertNoPushLeakInLogs(Object.values(tokens).filter((value): value is string => Boolean(value)));
+        const negativePreparation: string[] = [];
+        for (const username of [A, B, C]) {
+            const comment = await fixtures.postComment(request, sessions[username as keyof typeof sessions],
+                negativeApero, `Préparation négative ${username}`);
+            const event = fixtures.eventForComment(comment.id);
+            eventIds.push(event.id);
+            negativePreparation.push(event.id);
+        }
+        for (const eventId of negativePreparation) await fixtures.waitForEventDispatched(eventId);
+        fixtures.setSinkScenario(tokens[OWNER]!, 'http_error');
+        fixtures.setSinkScenario(tokens[A]!, 'invalid_json');
+        fixtures.setSinkScenario(tokens[B]!, 'unknown_status');
+        fixtures.setSinkScenario(tokens[C]!, 'timeout');
+        const negative = await fixtures.postComment(request, sessions[E], negativeApero, 'Cible négatifs réseau');
+        const negativeEvent = fixtures.eventForComment(negative.id);
+        eventIds.push(negativeEvent.id);
+        await fixtures.waitForRecords((records) => {
+            const seen = fixtures.tokensForEvent(records, negativeEvent.id);
+            return targetTokens.every((value) => seen.includes(value));
+        });
+        for (const value of targetTokens) fixtures.setSinkScenario(value, 'accepted');
+        await waitForCompleted(negativeEvent.id, [owner.id, a.id, b.id, c.id]);
+        const negativeFinal = await fixtures.waitForEventDispatched(negativeEvent.id);
+        const negativeRecords = await fixtures.readSinkRecords();
+        const negativeCounts = targetTokens.map((value) => fixtures.recordsForEvent(negativeRecords, negativeFinal.id)
+            .filter((record) => record.token === value).length);
+        for (const count of negativeCounts) {
+            expect(count).toBeGreaterThanOrEqual(2);
+            expect(count).toBeLessThanOrEqual(6);
+        }
+        expect(new Set(fixtures.tokensForEvent(negativeRecords, negativeFinal.id))).toEqual(new Set(targetTokens));
+
+        fixtures.assertNoPrivateFields(watcher.frames, Object.values(tokens)
+            .filter((value): value is string => Boolean(value)));
+        fixtures.assertNoPushLeakInLogs(Object.values(tokens)
+            .filter((value): value is string => Boolean(value)));
         watch.assertStable('C2 end');
+    } catch (error) {
+        failure = error;
+        throw error;
     } finally {
-        await watcher.close('C2-watcher');
-        fixtures.restoreMembership(membership);
-        fixtures.restoreUsers(users);
-        fixtures.cleanupDiscussionFixtures([apero.aperoId], [apero.photoPath], eventIds);
+        await fixtures.cleanupIndependent([
+            async () => { if (watcher) await watcher.close('C2-watcher'); },
+            () => fixtures.restoreMembership(membership),
+            () => fixtures.restoreUsers(users),
+            () => fixtures.cleanupDiscussionFixtures(
+                ids([apero?.aperoId, negativeApero?.aperoId]),
+                photos([apero?.photoPath, negativeApero?.photoPath]), eventIds),
+        ], failure);
     }
 });
 
 test('C3 — discussion transaction and no historical replay', async ({browser, request}) => {
     test.setTimeout(240_000);
-    assertReleaseIsolation(process.env.FLUIDITE_BASE_URL);
+    const baseURL = process.env.FLUIDITE_BASE_URL;
+    assertReleaseIsolation(baseURL);
     const n = nonce();
     const tokens: Record<string, string> = {
         [OWNER]: token(`c3-${n}-p`), [A]: token(`c3-${n}-a`),
         [B]: token(`c3-${n}-b`), [C]: token(`c3-${n}-c`),
     };
     const users = fixtures.snapshotUsers([OWNER, A, B, C]);
-    fixtures.setPushTokens(tokens);
-    const apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3'), OWNER);
-    const failureApero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3 fail'), OWNER);
     const watch = fixtures.createConsumerWatch();
-    const watcher = await fixtures.openWatcher(browser, request, WATCHER);
     const eventIds: string[] = [];
+    let apero: AperoFixture | null = null;
+    let failureApero: AperoFixture | null = null;
+    let watcher: Watcher | null = null;
+    let failure: unknown = null;
     try {
+        fixtures.setPushTokens(tokens);
+        apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3'), OWNER);
+        failureApero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3 fail'), OWNER);
+        watcher = await fixtures.openWatcher(browser, request, WATCHER, baseURL);
         watch.assertStable('C3 start');
         const ownerSession = await fixtures.accessToken(request, OWNER);
         const aSession = await fixtures.accessToken(request, A);
@@ -339,7 +425,7 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
         expect(fixtures.tokensForEvent(await fixtures.readSinkRecords(), legacyId)).toEqual([]);
         expect(legacyEvent.payload.push_kind).toBeUndefined();
         await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
-            && frame.action === 'CREATE' && frame.beer_call_id === failureApero.aperoId);
+            && frame.action === 'CREATE' && frame.beer_call_id === failureApero!.aperoId);
 
         const ownerFirst = await fixtures.postComment(request, ownerSession, failureApero, 'Premier propriétaire');
         const ownerEvent = fixtures.eventForComment(ownerFirst.id);
@@ -349,10 +435,16 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
 
         fixtures.assertNoPrivateFields(watcher.frames, Object.values(tokens));
         watch.assertStable('C3 end');
+    } catch (error) {
+        failure = error;
+        throw error;
     } finally {
-        await watcher.close('C3-watcher');
-        fixtures.restoreUsers(users);
-        fixtures.cleanupDiscussionFixtures([apero.aperoId, failureApero.aperoId],
-            [apero.photoPath, failureApero.photoPath], eventIds);
+        await fixtures.cleanupIndependent([
+            async () => { if (watcher) await watcher.close('C3-watcher'); },
+            () => fixtures.restoreUsers(users),
+            () => fixtures.cleanupDiscussionFixtures(
+                ids([apero?.aperoId, failureApero?.aperoId]),
+                photos([apero?.photoPath, failureApero?.photoPath]), eventIds),
+        ], failure);
     }
 });

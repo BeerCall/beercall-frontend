@@ -1,8 +1,8 @@
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {APIRequestContext, Browser, BrowserContext, Page} from '@playwright/test';
-import {BACKEND_CONTAINER, lastJsonLine, runPython} from './backendState';
+import {BACKEND_CONTAINER} from './backendState';
 import {loginAs} from './contextTracker';
 
 export const SQUAD_ID = 2;
@@ -58,8 +58,32 @@ function pyJson(value: unknown): string {
     return JSON.stringify(JSON.stringify(value));
 }
 
+function pyString(value: string): string {
+    return JSON.stringify(value);
+}
+
+function lastLine(output: string): string {
+    const lines = output.trim().split(/\r?\n/).filter(Boolean);
+    return lines[lines.length - 1];
+}
+
+function boundedPython(script: string): string {
+    try {
+        return execFileSync('docker', ['exec', '-i', BACKEND_CONTAINER, 'python', '-'], {
+            input: script,
+            encoding: 'utf8',
+            timeout: 15_000,
+            maxBuffer: 2 * 1024 * 1024,
+            stdio: ['pipe', 'pipe', 'pipe'],
+        });
+    } catch {
+        // Never expose script input, tokens or child stderr in the fixture error.
+        throw new Error('Commande Python de fixture en échec ou hors délai');
+    }
+}
+
 function backendJson(script: string): unknown {
-    return JSON.parse(lastJsonLine(runPython(script)));
+    return JSON.parse(lastLine(boundedPython(script)));
 }
 
 export function sleep(ms: number): Promise<void> {
@@ -96,7 +120,7 @@ finally:
 
 export function restoreUsers(snapshots: UserSnapshot[]): void {
     if (snapshots.length === 0) return;
-    runPython(`
+    boundedPython(`
 import json
 from db.database import SessionLocal
 from models.user import User
@@ -114,7 +138,7 @@ finally:
 }
 
 export function setPushTokens(tokens: Record<string, string | null>): void {
-    runPython(`
+    boundedPython(`
 import json
 from db.database import SessionLocal
 from models.user import User
@@ -153,7 +177,7 @@ finally:
 
 export function setSquadMembership(usernames: string[], member: boolean,
     squadId: number = SQUAD_ID): void {
-    runPython(`
+    boundedPython(`
 import json
 from db.database import SessionLocal
 from models.squad import squad_members
@@ -201,11 +225,11 @@ owner = None
 photo_path = f"uploads/aperos/e2e-notify-{uuid.uuid4().hex}.png"
 db = SessionLocal()
 try:
-    owner = db.query(User).filter_by(username=${pyJson(ownerUsername)}).one()
+    owner = db.query(User).filter_by(username=${pyString(ownerUsername)}).one()
     now = datetime.now(timezone.utc)
     apero = Apero(
         squad_id=${SQUAD_ID}, creator_id=owner.id,
-        location_name=${pyJson(label)},
+        location_name=${pyString(label)},
         latitude=48.8566, longitude=2.3522, status=AperoStatus.ACTIVE,
         started_at=now, ended_at=now + timedelta(hours=4),
     )
@@ -235,7 +259,7 @@ finally:
 export function cleanupDiscussionFixtures(aperoIds: number[], photoPaths: string[],
     eventIds: string[]): void {
     if (aperoIds.length === 0 && eventIds.length === 0) return;
-    runPython(`
+    boundedPython(`
 import json, os
 from db.database import SessionLocal
 from models.apero import Apero, AperoParticipant
@@ -276,7 +300,7 @@ try:
     for event in db.query(RealtimeEvent).order_by(RealtimeEvent.created_at.desc()).all():
         payload = event.payload or {}
         if payload.get('comment_id') == ${commentId} and payload.get('type') == 'PHOTO_COMMENT' \
-                and payload.get('action') == ${pyJson(action)}:
+                and payload.get('action') == ${pyString(action)}:
             found = {
                 'id': str(event.id), 'payload': payload,
                 'dispatched_at': event.dispatched_at.isoformat() if event.dispatched_at else None,
@@ -297,7 +321,7 @@ from db.database import SessionLocal
 from models.realtime_event import RealtimeEvent
 db = SessionLocal()
 try:
-    event = db.get(RealtimeEvent, uuid.UUID(${pyJson(eventId)}))
+    event = db.get(RealtimeEvent, uuid.UUID(${pyString(eventId)}))
     if event is None:
         raise LookupError('Événement introuvable')
     print(json.dumps({
@@ -368,7 +392,7 @@ data = None
 if ${method === 'GET' ? 'False' : 'True'}:
     data = ${body === undefined ? '"{}"' : pyJson(body)}.encode()
 request = urllib.request.Request(
-    'http://notification-sink:8766' + ${pyJson(pathname)}, data=data, method=${pyJson(method)},
+    'http://notification-sink:8766' + ${pyString(pathname)}, data=data, method=${pyString(method)},
     headers={'Authorization': 'Bearer ' + secret, 'Content-Type': 'application/json', 'Accept': 'application/json'},
 )
 try:
@@ -388,7 +412,7 @@ except urllib.error.HTTPError as error:
 except Exception as error:
     print(json.dumps({'status': 0, 'body': {'error': type(error).__name__}}))
 `;
-    return JSON.parse(lastJsonLine(runPython(script))) as {status: number; body: unknown};
+    return JSON.parse(lastLine(boundedPython(script))) as {status: number; body: unknown};
 }
 
 export function setSinkScenario(token: string, mode: SinkMode, delayMs: number = 0): void {
@@ -527,9 +551,14 @@ export function assertNoPushLeakInLogs(tokens: string[]): void {
         serviceContainer(project, 'notification-sink'),
     ];
     for (const container of containers) {
-        const logs = execFileSync('docker', ['logs', '--tail', '500', container], {
-            encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000,
+        const result = spawnSync('docker', ['logs', '--tail', '500', container], {
+            encoding: 'utf8', timeout: 10_000, maxBuffer: 4 * 1024 * 1024,
+            stdio: ['ignore', 'pipe', 'pipe'],
         });
+        if (result.error || result.status !== 0) {
+            throw new Error('Journaux de capture illisibles ou hors délai');
+        }
+        const logs = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
         for (const token of tokens) {
             if (logs.includes(token)) throw new Error('Token synthétique exposé dans les logs');
         }
@@ -545,9 +574,72 @@ export interface Watcher {
     close(label: string): Promise<void>;
 }
 
+export async function cleanupIndependent(steps: Array<() => void | Promise<void>>,
+    primary: unknown): Promise<void> {
+    let cleanupError: unknown = null;
+    for (const step of steps) {
+        try {
+            await step();
+        } catch (error) {
+            if (cleanupError === null) cleanupError = error;
+        }
+    }
+    if (cleanupError !== null && primary === null) throw cleanupError;
+}
+
+async function collectWatcherCoverage(context: BrowserContext, label: string): Promise<void> {
+    const coverageDir = process.env.FLUIDITE_COVERAGE_DIR;
+    if (!coverageDir) return;
+    const safe = label.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'watcher';
+    const pages = context.pages();
+    for (const [pageIndex, page] of pages.entries()) {
+        try {
+            const snapshots = await page.evaluate(() => {
+                const values: Record<string, unknown>[] = [];
+                try {
+                    const stored = JSON.parse(sessionStorage.getItem('__fluidite_cov_pages__') ?? '[]');
+                    if (Array.isArray(stored)) values.push(...stored as Record<string, unknown>[]);
+                } catch {
+                    // ignore storage
+                }
+                const current = (window as {__coverage__?: Record<string, unknown>}).__coverage__;
+                if (current) values.push(current);
+                return values;
+            });
+            fs.mkdirSync(coverageDir, {recursive: true});
+            snapshots.forEach((snapshot, snapshotIndex) => {
+                fs.writeFileSync(path.join(coverageDir, `${safe}-watcher-${pageIndex}-${snapshotIndex}.json`),
+                    JSON.stringify(snapshot));
+            });
+        } catch {
+            // coverage collection is best effort
+        }
+    }
+}
+
+async function closeWatcherContext(context: BrowserContext, label: string): Promise<void> {
+    try {
+        await collectWatcherCoverage(context, label);
+    } finally {
+        await context.close();
+    }
+}
+
 export async function openWatcher(browser: Browser, request: APIRequestContext,
-    username: string): Promise<Watcher> {
+    username: string, baseURL: string | undefined): Promise<Watcher> {
+    if (!baseURL) throw new Error('URL de base du watcher absente');
+    let origin: string;
+    try {
+        const parsed = new URL(baseURL);
+        if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname)) {
+            throw new Error('hôte');
+        }
+        origin = parsed.origin;
+    } catch {
+        throw new Error('URL de base du watcher invalide ou non loopback');
+    }
     const context: BrowserContext = await browser.newContext({
+        baseURL: origin,
         viewport: {width: 390, height: 844},
         hasTouch: true,
         isMobile: true,
@@ -556,70 +648,67 @@ export async function openWatcher(browser: Browser, request: APIRequestContext,
         geolocation: {latitude: 48.8566, longitude: 2.3522},
         permissions: ['geolocation', 'camera'],
     });
-    const coverageDir = process.env.FLUIDITE_COVERAGE_DIR;
-    if (coverageDir) {
-        await context.addInitScript((key) => {
-            window.addEventListener('beforeunload', () => {
+    try {
+        const coverageDir = process.env.FLUIDITE_COVERAGE_DIR;
+        if (coverageDir) {
+            await context.addInitScript((key) => {
+                window.addEventListener('beforeunload', () => {
+                    try {
+                        const coverage = (window as {__coverage__?: Record<string, unknown>}).__coverage__;
+                        if (!coverage) return;
+                        const stored = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+                        const snapshots = Array.isArray(stored) ? stored : [];
+                        snapshots.push(coverage);
+                        sessionStorage.setItem(key, JSON.stringify(snapshots));
+                    } catch {
+                        // best effort
+                    }
+                });
+            }, '__fluidite_cov_pages__');
+        }
+        const page = await context.newPage();
+        const frames: Record<string, unknown>[] = [];
+        let markReady: () => void = () => undefined;
+        const ready = new Promise<void>((resolve) => {
+            markReady = resolve;
+        });
+        page.on('websocket', (socket) => {
+            socket.on('framesent', () => markReady());
+            socket.on('framereceived', (event) => {
                 try {
-                    const coverage = (window as {__coverage__?: Record<string, unknown>}).__coverage__;
-                    if (!coverage) return;
-                    const stored = JSON.parse(sessionStorage.getItem(key) ?? '[]');
-                    const snapshots = Array.isArray(stored) ? stored : [];
-                    snapshots.push(coverage);
-                    sessionStorage.setItem(key, JSON.stringify(snapshots));
+                    const raw = typeof event.payload === 'string' ? event.payload : event.payload.toString();
+                    const parsed = JSON.parse(raw) as unknown;
+                    if (parsed && typeof parsed === 'object') frames.push(parsed as Record<string, unknown>);
                 } catch {
-                    // best effort
+                    // ignore non-JSON frames
                 }
             });
-        }, '__fluidite_cov_pages__');
-    }
-    const page = await context.newPage();
-    const frames: Record<string, unknown>[] = [];
-    page.on('websocket', (socket) => {
-        socket.on('framereceived', (event) => {
-            try {
-                const raw = typeof event.payload === 'string' ? event.payload : event.payload.toString();
-                const parsed = JSON.parse(raw) as unknown;
-                if (parsed && typeof parsed === 'object') frames.push(parsed as Record<string, unknown>);
-            } catch {
-                // ignore non-JSON frames
-            }
         });
-    });
-    await loginAs(page, request, username);
-    await page.goto(`/squad/${SQUAD_ID}`);
-    await page.locator('[data-bottom-nav]').first().waitFor({timeout: 30_000});
-    return {
-        page,
-        frames,
-        async close(label: string): Promise<void> {
-            if (coverageDir) {
-                try {
-                    const snapshots = await page.evaluate(() => {
-                        const values: Record<string, unknown>[] = [];
-                        try {
-                            const stored = JSON.parse(sessionStorage.getItem('__fluidite_cov_pages__') ?? '[]');
-                            if (Array.isArray(stored)) values.push(...stored as Record<string, unknown>[]);
-                        } catch {
-                            // ignore
-                        }
-                        const current = (window as {__coverage__?: Record<string, unknown>}).__coverage__;
-                        if (current) values.push(current);
-                        return values;
-                    });
-                    const safe = label.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'watcher';
-                    fs.mkdirSync(coverageDir, {recursive: true});
-                    snapshots.forEach((snapshot, index) => {
-                        fs.writeFileSync(path.join(coverageDir, `${safe}-watcher-${index}.json`),
-                            JSON.stringify(snapshot));
-                    });
-                } catch {
-                    // coverage collection is best effort
-                }
-            }
-            await context.close();
-        },
-    };
+        await loginAs(page, request, username);
+        await page.goto(`/squad/${SQUAD_ID}`);
+        await page.locator('[data-bottom-nav]').first().waitFor({timeout: 30_000});
+        await Promise.race([
+            ready,
+            (async (): Promise<void> => {
+                await sleep(35_000);
+                throw new Error('Connexion WebSocket non prête avant le délai borné');
+            })(),
+        ]);
+        return {
+            page,
+            frames,
+            async close(label: string): Promise<void> {
+                await closeWatcherContext(context, label);
+            },
+        };
+    } catch (error) {
+        try {
+            await closeWatcherContext(context, 'watcher-open-failed');
+        } catch {
+            // preserve the opening error
+        }
+        throw error;
+    }
 }
 
 export async function waitForWsFrame(frames: Record<string, unknown>[],
@@ -706,21 +795,21 @@ finally:
 }
 
 export function addFailureConstraint(marker: string, name: string): void {
-    runPython(`
+    boundedPython(`
 from db.database import engine
 from sqlalchemy import text
 with engine.begin() as connection:
-    connection.execute(text(${pyJson(`ALTER TABLE proof_photo_comments ADD CONSTRAINT ${name} CHECK (content <> '${marker}')`)}))
+    connection.execute(text(${pyString(`ALTER TABLE proof_photo_comments ADD CONSTRAINT ${name} CHECK (content <> '${marker}')`)}))
 print('CONSTRAINT_ADDED')
 `);
 }
 
 export function dropFailureConstraint(name: string): void {
-    runPython(`
+    boundedPython(`
 from db.database import engine
 from sqlalchemy import text
 with engine.begin() as connection:
-    connection.execute(text(${pyJson(`ALTER TABLE proof_photo_comments DROP CONSTRAINT IF EXISTS ${name}`)}))
+    connection.execute(text(${pyString(`ALTER TABLE proof_photo_comments DROP CONSTRAINT IF EXISTS ${name}`)}))
 print('CONSTRAINT_DROPPED')
 `);
 }
@@ -734,7 +823,7 @@ db = SessionLocal()
 try:
     print(json.dumps(db.query(ProofPhotoComment).filter(
         ProofPhotoComment.apero_id == ${aperoId},
-        ProofPhotoComment.content == ${pyJson(marker)},
+        ProofPhotoComment.content == ${pyString(marker)},
     ).count()))
 finally:
     db.close()
