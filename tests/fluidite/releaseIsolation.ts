@@ -1,10 +1,32 @@
 import { execFileSync } from 'node:child_process';
 
 interface ContainerInfo {
-    Config: { Labels?: Record<string, string>; Env?: string[] };
+    Id: string;
+    Config: {
+        Labels?: Record<string, string>;
+        Env?: string[];
+        ExposedPorts?: Record<string, unknown>;
+        Image?: string;
+    };
+    HostConfig?: { NetworkMode?: string };
     State?: { Running?: boolean; ExitCode?: number; Health?: { Status?: string } };
-    NetworkSettings: { Ports: Record<string, Array<{HostIp: string; HostPort: string}> | null> };
+    NetworkSettings: {
+        Ports: Record<string, Array<{HostIp: string; HostPort: string}> | null>;
+        Networks?: Record<string, { NetworkID?: string; Aliases?: string[] }>;
+    };
     Mounts: Array<{Type: string; Name?: string; Destination: string}>;
+}
+
+interface NetworkInfo {
+    Id: string;
+    Name: string;
+    Labels?: Record<string, string>;
+    Containers?: Record<string, { Name?: string }>;
+}
+
+interface VolumeInfo {
+    Name: string;
+    Labels?: Record<string, string>;
 }
 
 const RELEASE_PROJECT = /^beercall-release-e2e-[a-z0-9-]+$/;
@@ -18,6 +40,48 @@ function inspect(container: string): ContainerInfo {
     const result = JSON.parse(docker(['inspect', container])) as ContainerInfo[];
     if (result.length !== 1) throw new Error('Inspection du conteneur de recette ambiguë');
     return result[0];
+}
+
+function inspectNetwork(networkId: string): NetworkInfo {
+    let result: NetworkInfo[];
+    try {
+        result = JSON.parse(docker(['network', 'inspect', networkId])) as NetworkInfo[];
+    } catch {
+        throw new Error('Réseau de capture introuvable ou ambigu');
+    }
+    if (result.length !== 1) throw new Error('Réseau de capture introuvable ou ambigu');
+    return result[0];
+}
+
+function inspectVolume(name: string): VolumeInfo {
+    let result: VolumeInfo[];
+    try {
+        result = JSON.parse(docker(['volume', 'inspect', name])) as VolumeInfo[];
+    } catch {
+        throw new Error('Volume de qualification introuvable ou ambigu');
+    }
+    if (result.length !== 1) throw new Error('Volume de qualification introuvable ou ambigu');
+    return result[0];
+}
+
+function containerProject(containerId: string): string {
+    try {
+        return docker(['inspect', '--format',
+            '{{index .Config.Labels "com.docker.compose.project"}}', containerId]);
+    } catch {
+        throw new Error('Conteneur du réseau de capture introuvable');
+    }
+}
+
+function containerNetworkAliases(containerId: string): string[] {
+    try {
+        const raw = docker(['inspect', '--format',
+            '{{json .NetworkSettings.Networks}}', containerId]);
+        const networks = JSON.parse(raw) as Record<string, { Aliases?: string[] }>;
+        return Object.values(networks).flatMap((entry) => entry.Aliases ?? []);
+    } catch {
+        throw new Error('Conteneur du réseau de capture introuvable');
+    }
 }
 
 function parseEnvironment(container: ContainerInfo): Record<string, string> {
@@ -66,6 +130,109 @@ function assertProjectVolumes(container: ContainerInfo, project: string, service
     }
 }
 
+function requireSingleNetwork(container: ContainerInfo, service: string): { id: string; name: string } {
+    const entries = Object.entries(container.NetworkSettings.Networks ?? {});
+    if (entries.length !== 1) throw new Error(`Réseau ambigu pour ${service}`);
+    const [name, details] = entries[0];
+    if (!details.NetworkID || !details.Aliases?.includes(service)) {
+        throw new Error(`Alias réseau absent pour ${service}`);
+    }
+    const mode = container.HostConfig?.NetworkMode;
+    if (mode !== name && mode !== details.NetworkID) {
+        throw new Error(`Mode réseau non conforme pour ${service}`);
+    }
+    return {id: details.NetworkID, name};
+}
+
+function assertSharedCaptureNetwork(project: string, backend: ContainerInfo, proxy: ContainerInfo,
+    worker: ContainerInfo, sink: ContainerInfo, database: ContainerInfo): void {
+    const expected = requireSingleNetwork(backend, 'backend');
+    const network = inspectNetwork(expected.id);
+    if (network.Id !== expected.id
+        || network.Name !== expected.name
+        || !network.Name.startsWith(project + '_')
+        || network.Labels?.['com.docker.compose.project'] !== project
+        || !network.Labels?.['com.docker.compose.network']) {
+        throw new Error('Réseau de capture hors projet');
+    }
+    const members: Array<[string, ContainerInfo]> = [
+        ['backend', backend],
+        ['nginx_beercall', proxy],
+        ['notification-relay-2', worker],
+        ['notification-sink', sink],
+        ['db_beercall', database],
+    ];
+    for (const [service, container] of members) {
+        const local = requireSingleNetwork(container, service);
+        if (local.id !== expected.id || local.name !== expected.name) {
+            throw new Error(`Réseau incohérent pour ${service}`);
+        }
+    }
+    const attached = Object.keys(network.Containers ?? {});
+    if (attached.length > 32) throw new Error('Réseau de capture ambigu');
+    const owners = new Map<string, string>([
+        ['backend', backend.Id],
+        ['nginx_beercall', proxy.Id],
+        ['notification-relay-2', worker.Id],
+        ['notification-sink', sink.Id],
+        ['db_beercall', database.Id],
+    ]);
+    for (const containerId of attached) {
+        if (containerProject(containerId) !== project) {
+            throw new Error('Conteneur étranger sur le réseau de capture');
+        }
+        for (const alias of containerNetworkAliases(containerId)) {
+            const owner = owners.get(alias);
+            if (owner !== undefined && owner !== containerId) {
+                throw new Error('Alias réseau ambigu pour la capture');
+            }
+        }
+    }
+}
+
+function assertCaptureDatabaseVolume(database: ContainerInfo, project: string): void {
+    const data = database.Mounts.find((mount) => mount.Destination === '/var/lib/postgresql/data');
+    if (!data || data.Type !== 'volume' || !data.Name?.startsWith(project + '_')) {
+        throw new Error('Volume PostgreSQL hors projet');
+    }
+    const volume = inspectVolume(data.Name);
+    if (volume.Name !== data.Name
+        || volume.Labels?.['com.docker.compose.project'] !== project) {
+        throw new Error('Volume PostgreSQL hors projet');
+    }
+}
+
+function assertCaptureDatabase(project: string, database: ContainerInfo): void {
+    requireRunningHealthy(database, 'db_beercall');
+    assertNoHostPorts(database, 'db_beercall');
+    assertProjectVolumes(database, project, 'db_beercall');
+    const environment = parseEnvironment(database);
+    if (!database.Config.Image?.startsWith('postgres:')
+        || !database.Config.ExposedPorts?.['5432/tcp']
+        || environment.POSTGRES_DB !== 'beercall_fluidite_demo') {
+        throw new Error('PostgreSQL de qualification non conforme');
+    }
+    assertCaptureDatabaseVolume(database, project);
+}
+
+function assertCaptureDatabaseUrl(raw: string | undefined): void {
+    if (!raw) throw new Error('Connexion PostgreSQL de qualification absente');
+    let database: URL;
+    try {
+        database = new URL(raw.replace('postgresql+psycopg:', 'postgresql:'));
+    } catch {
+        throw new Error('Connexion PostgreSQL de qualification invalide');
+    }
+    if (database.protocol !== 'postgresql:'
+        || database.hostname !== 'db_beercall'
+        || database.port !== '5432'
+        || database.pathname !== '/beercall_fluidite_demo'
+        || database.search !== ''
+        || database.hash !== '') {
+        throw new Error('Connexion PostgreSQL de qualification non conforme');
+    }
+}
+
 function isValidSinkSecret(secret: string | undefined): secret is string {
     if (!secret || secret.length > 512) return false;
     for (const character of secret) {
@@ -76,7 +243,7 @@ function isValidSinkSecret(secret: string | undefined): secret is string {
 }
 
 /** Sink mode is either fully configured or truly absent; partial states fail closed. */
-function assertPushCaptureIsolation(project: string, backend: ContainerInfo,
+function assertPushCaptureIsolation(project: string, backend: ContainerInfo, proxy: ContainerInfo,
     backendEnvironment: Record<string, string>): void {
     const sinkUrl = backendEnvironment.E2E_PUSH_SINK_URL;
     const secret = backendEnvironment.PUSH_SINK_SECRET;
@@ -97,9 +264,12 @@ function assertPushCaptureIsolation(project: string, backend: ContainerInfo,
 
     const worker = requireService(project, 'notification-relay-2');
     const sink = requireService(project, 'notification-sink');
+    const database = requireService(project, 'db_beercall');
     requireRunningHealthy(backend, 'backend');
     requireRunningHealthy(worker, 'notification-relay-2');
     requireRunningHealthy(sink, 'notification-sink');
+    assertCaptureDatabase(project, database);
+    assertCaptureDatabaseUrl(backendEnvironment.DATABASE_URL);
     assertNoHostPorts(worker, 'notification-relay-2');
     assertNoHostPorts(sink, 'notification-sink');
     assertProjectVolumes(worker, project, 'notification-relay-2');
@@ -122,6 +292,7 @@ function assertPushCaptureIsolation(project: string, backend: ContainerInfo,
     if (secrets.some((value) => value !== secret)) {
         throw new Error('Secret de capture incohérent');
     }
+    assertSharedCaptureNetwork(project, backend, proxy, worker, sink, database);
 }
 
 /** Fail closed before destructive fixtures: HTTP and SQL must target the same disposable project. */
@@ -169,5 +340,5 @@ export function assertReleaseIsolation(baseURL: string | undefined): void {
             && binding.HostPort === (url.port || '80'))) {
         throw new Error('URL HTTP et backend ne ciblent pas le même projet isolé');
     }
-    assertPushCaptureIsolation(project, backend, environment);
+    assertPushCaptureIsolation(project, backend, proxy, environment);
 }
