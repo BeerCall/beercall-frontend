@@ -11,6 +11,7 @@ const D = 'FluiditeUser_4';
 const E = 'FluiditeUser_5';
 const F = 'FluiditeUser_6';
 const WATCHER = 'FluiditeUser_7';
+const H = 'FluiditeUser_7';
 
 function nonce(): string {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -197,9 +198,9 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
     const tokens: Record<string, string | null> = {
         [OWNER]: token(`c2-${n}-p`), [A]: token(`c2-${n}-a`), [B]: token(`c2-${n}-b`),
         [C]: token(`c2-${n}-c`), [D]: token(`c2-${n}-d`), [E]: token(`c2-${n}-e`),
-        [F]: token(`c2-${n}-f`),
+        [F]: token(`c2-${n}-f`), [H]: token(`c2-${n}-h`),
     };
-    const users = fixtures.snapshotUsers([OWNER, A, B, C, D, E, F]);
+    const users = fixtures.snapshotUsers([OWNER, A, B, C, D, E, F, H]);
     const membership = fixtures.snapshotMembership([F]);
     const watch = fixtures.createConsumerWatch();
     const eventIds: string[] = [];
@@ -220,6 +221,7 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
             [D]: await fixtures.accessToken(request, D),
             [E]: await fixtures.accessToken(request, E),
             [F]: await fixtures.accessToken(request, F),
+            [H]: await fixtures.accessToken(request, H),
         };
         const previousSessions: Array<[string, string]> = [A, B, C, D, F].map((username) => [
             username, sessions[username as keyof typeof sessions],
@@ -249,12 +251,21 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
             const seen = fixtures.tokensForEvent(records, targetEvent.id);
             return targetTokens.every((value) => seen.includes(value));
         });
-        fixtures.setSinkScenario(tokens[B]!, 'accepted');
         const owner = byUsername(users).get(OWNER)!;
         const a = byUsername(users).get(A)!;
         const b = byUsername(users).get(B)!;
         const c = byUsername(users).get(C)!;
         const d = byUsername(users).get(D)!;
+        // C (id > B) is terminal after B: its completion proves the pending B
+        // response was processed while the event remains unacknowledged.
+        await waitForCompleted(targetEvent.id, [owner.id, c.id]);
+        const intermediate = fixtures.eventForId(targetEvent.id);
+        expect(intermediate.dispatched_at).toBeNull();
+        expect(completedIds(intermediate).sort()).toEqual([owner.id, c.id].sort());
+        expect(rejectedReasons(intermediate)[String(a.id)]).toBe('unregistered');
+        expect(completedIds(intermediate)).not.toContain(b.id);
+        expect(rejectedReasons(intermediate)[String(b.id)]).toBeUndefined();
+        fixtures.setSinkScenario(tokens[B]!, 'accepted');
         const completed = await waitForCompleted(targetEvent.id, [owner.id, b.id, c.id]);
         const finalEvent = await fixtures.waitForEventDispatched(completed.id);
         const finalRecords = await fixtures.readSinkRecords();
@@ -276,7 +287,7 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         expect(completedIds(finalEvent).sort()).toEqual([owner.id, b.id, c.id].sort());
 
         const negativePreparation: string[] = [];
-        for (const username of [A, B, C]) {
+        for (const username of [A, B, C, H]) {
             const comment = await fixtures.postComment(request, sessions[username as keyof typeof sessions],
                 negativeApero, `Préparation négative ${username}`);
             const event = fixtures.eventForComment(comment.id);
@@ -288,24 +299,37 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         fixtures.setSinkScenario(tokens[A]!, 'invalid_json');
         fixtures.setSinkScenario(tokens[B]!, 'unknown_status');
         fixtures.setSinkScenario(tokens[C]!, 'timeout');
+        fixtures.setSinkScenario(tokens[H]!, 'accepted');
         const negative = await fixtures.postComment(request, sessions[E], negativeApero, 'Cible négatifs réseau');
         const negativeEvent = fixtures.eventForComment(negative.id);
         eventIds.push(negativeEvent.id);
+        const negativeRecipients = [tokens[OWNER]!, tokens[A]!, tokens[B]!, tokens[C]!, tokens[H]!];
         await fixtures.waitForRecords((records) => {
             const seen = fixtures.tokensForEvent(records, negativeEvent.id);
-            return targetTokens.every((value) => seen.includes(value));
+            return negativeRecipients.every((value) => seen.includes(value));
         });
-        for (const value of targetTokens) fixtures.setSinkScenario(value, 'accepted');
-        await waitForCompleted(negativeEvent.id, [owner.id, a.id, b.id, c.id]);
+        const h = byUsername(users).get(H)!;
+        // H has the highest id and is accepted: its completion proves the four
+        // transient responses were processed, while the event stays pending.
+        await waitForCompleted(negativeEvent.id, [h.id]);
+        const negativeIntermediate = fixtures.eventForId(negativeEvent.id);
+        expect(negativeIntermediate.dispatched_at).toBeNull();
+        expect(completedIds(negativeIntermediate)).toEqual([h.id]);
+        expect(rejectedReasons(negativeIntermediate)).toEqual({});
+        for (const value of [tokens[OWNER]!, tokens[A]!, tokens[B]!, tokens[C]!]) {
+            fixtures.setSinkScenario(value, 'accepted');
+        }
+        await waitForCompleted(negativeEvent.id, [owner.id, a.id, b.id, c.id, h.id]);
         const negativeFinal = await fixtures.waitForEventDispatched(negativeEvent.id);
         const negativeRecords = await fixtures.readSinkRecords();
-        const negativeCounts = targetTokens.map((value) => fixtures.recordsForEvent(negativeRecords, negativeFinal.id)
+        const negativeCounts = negativeRecipients.map((value) => fixtures.recordsForEvent(negativeRecords, negativeFinal.id)
             .filter((record) => record.token === value).length);
-        for (const count of negativeCounts) {
+        for (const count of negativeCounts.slice(0, 4)) {
             expect(count).toBeGreaterThanOrEqual(2);
             expect(count).toBeLessThanOrEqual(6);
         }
-        expect(new Set(fixtures.tokensForEvent(negativeRecords, negativeFinal.id))).toEqual(new Set(targetTokens));
+        expect(negativeCounts[4]).toBe(1);
+        expect(new Set(fixtures.tokensForEvent(negativeRecords, negativeFinal.id))).toEqual(new Set(negativeRecipients));
 
         fixtures.assertNoPrivateFields(watcher.frames, Object.values(tokens)
             .filter((value): value is string => Boolean(value)));
