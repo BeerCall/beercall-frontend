@@ -73,7 +73,7 @@ function boundedPython(script: string): string {
             input: script,
             encoding: 'utf8',
             timeout: 15_000,
-            maxBuffer: 2 * 1024 * 1024,
+            maxBuffer: 16 * 1024 * 1024,
             stdio: ['pipe', 'pipe', 'pipe'],
         });
     } catch {
@@ -588,7 +588,10 @@ for path in sorted(glob.glob(os.path.join(directory, 'e2e-push-observer-*.jsonl'
         data = stream.read(4 * 1024 * 1024 + 1)
     if len(data) > 4 * 1024 * 1024:
         raise RuntimeError('E2E push observer evidence is too large')
-    for line in data.decode('utf-8').splitlines():
+    lines = data.decode('utf-8').splitlines()
+    if data and not data.endswith(b'\\n'):
+        lines = lines[:-1]
+    for line in lines:
         if line.strip():
             items.append(json.loads(line))
 if any(item.get('phase') == 'saturation' for item in items):
