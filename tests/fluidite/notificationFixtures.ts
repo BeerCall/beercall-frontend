@@ -568,6 +568,66 @@ export function assertNoPushLeakInLogs(tokens: string[]): void {
     }
 }
 
+export interface DispatchObservation {
+    consumer: string;
+    event_id: string;
+    phase: string;
+    outcome: string | null;
+    ts: number;
+}
+
+export function readDispatchObservations(): DispatchObservation[] {
+    return backendJson(`
+import glob, json, os
+directory = os.environ.get('E2E_PUSH_OBSERVER_DIR', '')
+if not directory:
+    raise RuntimeError('E2E push observer is not configured')
+items = []
+for path in sorted(glob.glob(os.path.join(directory, 'e2e-push-observer-*.jsonl'))):
+    with open(path, 'rb') as stream:
+        data = stream.read(4 * 1024 * 1024 + 1)
+    if len(data) > 4 * 1024 * 1024:
+        raise RuntimeError('E2E push observer evidence is too large')
+    for line in data.decode('utf-8').splitlines():
+        if line.strip():
+            items.append(json.loads(line))
+if any(item.get('phase') == 'saturation' for item in items):
+    raise RuntimeError('E2E push observer evidence is saturated')
+print(json.dumps(items))
+`) as DispatchObservation[];
+}
+
+function contentionObserved(eventId: string, observations: DispatchObservation[]): boolean {
+    const relevant = observations.filter((item) => item.event_id === eventId);
+    const consumers = ['api', 'worker2'];
+    for (const consumer of consumers) {
+        const own = relevant.filter((item) => item.consumer === consumer).sort((a, b) => a.ts - b.ts);
+        if (!own.some((item) => item.phase === 'enter') || !own.some((item) => item.phase === 'exit')) return false;
+    }
+    for (const holder of consumers) {
+        const other = consumers.find((value) => value !== holder) as string;
+        const owner = relevant.filter((item) => item.consumer === holder).sort((a, b) => a.ts - b.ts);
+        const skipped = relevant.filter((item) => item.consumer === other && item.phase === 'skip_locked');
+        for (const lock of owner.filter((item) => item.phase === 'locked')) {
+            const next = owner.find((item) => item.ts > lock.ts
+                && ['locked', 'skip_locked', 'exit'].includes(item.phase));
+            if (!next) continue;
+            if (skipped.some((item) => item.ts > lock.ts && item.ts < next.ts)) return true;
+        }
+    }
+    return false;
+}
+
+export async function waitForContention(eventId: string, timeoutMs: number = 45_000): Promise<DispatchObservation[]> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const observations = readDispatchObservations();
+        if (contentionObserved(eventId, observations)) return observations;
+        await sleep(150);
+    }
+    throw new Error('Contention réelle des deux consommateurs non observée');
+}
+
 export interface Watcher {
     page: Page;
     frames: Record<string, unknown>[];

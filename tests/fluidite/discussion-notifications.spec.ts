@@ -364,12 +364,14 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
     const watch = fixtures.createConsumerWatch();
     const eventIds: string[] = [];
     let apero: AperoFixture | null = null;
+    let contentionApero: AperoFixture | null = null;
     let failureApero: AperoFixture | null = null;
     let watcher: Watcher | null = null;
     let failure: unknown = null;
     try {
         fixtures.setPushTokens(tokens);
         apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3'), OWNER);
+        contentionApero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3 contention'), OWNER);
         failureApero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3 fail'), OWNER);
         watcher = await fixtures.openWatcher(browser, request, WATCHER, baseURL);
         watch.assertStable('C3 start');
@@ -423,6 +425,20 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
         await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
             && frame.action === 'CREATE' && frame.comment_id === cId);
 
+        const contentionSeed = await fixtures.postComment(request, aSession, contentionApero, 'Précédent contention');
+        eventIds.push(fixtures.eventForComment(contentionSeed.id).id);
+        await fixtures.waitForEventDispatched(fixtures.eventForComment(contentionSeed.id).id);
+        fixtures.setSinkScenario(tokens[OWNER], 'accepted', 4_500);
+        fixtures.setSinkScenario(tokens[A], 'accepted', 4_500);
+        const contention = await fixtures.postComment(request, bSession, contentionApero, 'Contention même event');
+        const contentionEvent = fixtures.eventForComment(contention.id);
+        eventIds.push(contentionEvent.id);
+        await fixtures.waitForContention(contentionEvent.id, 45_000);
+        await fixtures.waitForEventDispatched(contentionEvent.id, 60_000);
+        const contentionRecords = fixtures.recordsForEvent(await fixtures.readSinkRecords(), contentionEvent.id);
+        expect(contentionRecords.filter((record) => record.token === tokens[OWNER])).toHaveLength(1);
+        expect(contentionRecords.filter((record) => record.token === tokens[A])).toHaveLength(1);
+
         const marker = `E2E fail ${n}`;
         const constraint = 'e2e_notify_fail_' + n.replace(/[^a-z0-9]/gi, '');
         try {
@@ -467,8 +483,8 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
             async () => { if (watcher) await watcher.close('C3-watcher'); },
             () => fixtures.restoreUsers(users),
             () => fixtures.cleanupDiscussionFixtures(
-                ids([apero?.aperoId, failureApero?.aperoId]),
-                photos([apero?.photoPath, failureApero?.photoPath]), eventIds),
+                ids([apero?.aperoId, contentionApero?.aperoId, failureApero?.aperoId]),
+                photos([apero?.photoPath, contentionApero?.photoPath, failureApero?.photoPath]), eventIds),
         ], failure);
     }
 });
