@@ -597,7 +597,7 @@ for path in expected:
     if len(data) > 4 * 1024 * 1024:
         print(json.dumps({'status': 'invalid'}))
         raise SystemExit(0)
-    if not data or not data.endswith(b'\n'):
+    if not data or not data.endswith(b'\\n'):
         print(json.dumps({'status': 'incomplete'}))
         raise SystemExit(0)
     for line in data.decode('utf-8').splitlines():
