@@ -256,6 +256,13 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         const b = byUsername(users).get(B)!;
         const c = byUsername(users).get(C)!;
         const d = byUsername(users).get(D)!;
+        const h = byUsername(users).get(H)!;
+        // The pending-proof below relies on the fixture insert order: A < P < B
+        // < C < H. Verify it instead of assuming it silently.
+        expect(a.id).toBeLessThan(owner.id);
+        expect(owner.id).toBeLessThan(b.id);
+        expect(b.id).toBeLessThan(c.id);
+        expect(c.id).toBeLessThan(h.id);
         // C (id > B) is terminal after B: its completion proves the pending B
         // response was processed while the event remains unacknowledged.
         await waitForCompleted(targetEvent.id, [owner.id, c.id]);
@@ -308,7 +315,6 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
             const seen = fixtures.tokensForEvent(records, negativeEvent.id);
             return negativeRecipients.every((value) => seen.includes(value));
         });
-        const h = byUsername(users).get(H)!;
         // H has the highest id and is accepted: its completion proves the four
         // transient responses were processed, while the event stays pending.
         await waitForCompleted(negativeEvent.id, [h.id]);
