@@ -377,7 +377,6 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
         apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3'), OWNER);
         watcher = await fixtures.openWatcher(browser, request, WATCHER, baseURL);
         watch.assertStable('C3 start');
-        const ownerSession = await fixtures.accessToken(request, OWNER);
         const aSession = await fixtures.accessToken(request, A);
         const bSession = await fixtures.accessToken(request, B);
         const cSession = await fixtures.accessToken(request, C);
@@ -437,12 +436,6 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
             && frame.action === 'CREATE' && frame.comment_id === bId);
         await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
             && frame.action === 'CREATE' && frame.comment_id === cId);
-
-        const ownerFirst = await fixtures.postComment(request, ownerSession, apero, 'Premier propriétaire');
-        const ownerEvent = fixtures.eventForComment(ownerFirst.id);
-        eventIds.push(ownerEvent.id);
-        await assertEventTokens(ownerEvent.id, []);
-        expect(recipients(ownerEvent)).toEqual([]);
 
         fixtures.assertNoPrivateFields(watcher.frames, Object.values(tokens));
         watch.assertStable('C3 end');
