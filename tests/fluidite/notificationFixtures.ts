@@ -615,7 +615,8 @@ function contentionObserved(eventId: string, observations: DispatchObservation[]
             const next = owner.find((item) => item.ts > lock.ts
                 && ['locked', 'skip_locked', 'exit'].includes(item.phase));
             if (!next) continue;
-            if (skipped.some((item) => item.ts > lock.ts && item.ts < next.ts)) return true;
+            if (skipped.some((item) => item.ts > lock.ts && item.ts < next.ts
+                && item.ts - lock.ts <= 4_500_000_000)) return true;
         }
     }
     return false;
