@@ -577,27 +577,59 @@ export interface DispatchObservation {
 }
 
 export function readDispatchObservations(): DispatchObservation[] {
-    return backendJson(`
-import glob, json, os
+    const result = backendJson(`
+import json, os
 directory = os.environ.get('E2E_PUSH_OBSERVER_DIR', '')
 if not directory:
-    raise RuntimeError('E2E push observer is not configured')
+    print(json.dumps({'status': 'invalid'}))
+    raise SystemExit(0)
+expected = [
+    os.path.join(directory, 'e2e-push-observer-api.jsonl'),
+    os.path.join(directory, 'e2e-push-observer-worker2.jsonl'),
+]
+if not all(os.path.exists(path) for path in expected):
+    print(json.dumps({'status': 'incomplete'}))
+    raise SystemExit(0)
 items = []
-for path in sorted(glob.glob(os.path.join(directory, 'e2e-push-observer-*.jsonl'))):
+for path in expected:
     with open(path, 'rb') as stream:
         data = stream.read(4 * 1024 * 1024 + 1)
     if len(data) > 4 * 1024 * 1024:
-        raise RuntimeError('E2E push observer evidence is too large')
-    lines = data.decode('utf-8').splitlines()
-    if data and not data.endswith(b'\\n'):
-        lines = lines[:-1]
-    for line in lines:
-        if line.strip():
+        print(json.dumps({'status': 'invalid'}))
+        raise SystemExit(0)
+    if not data or not data.endswith(b'\n'):
+        print(json.dumps({'status': 'incomplete'}))
+        raise SystemExit(0)
+    for line in data.decode('utf-8').splitlines():
+        if not line.strip():
+            continue
+        try:
             items.append(json.loads(line))
+        except Exception:
+            print(json.dumps({'status': 'invalid'}))
+            raise SystemExit(0)
 if any(item.get('phase') == 'saturation' for item in items):
-    raise RuntimeError('E2E push observer evidence is saturated')
-print(json.dumps(items))
-`) as DispatchObservation[];
+    print(json.dumps({'status': 'saturated'}))
+    raise SystemExit(0)
+print(json.dumps({'status': 'ok', 'items': items}))
+`) as {status: string; items?: DispatchObservation[]};
+    if (result.status === 'incomplete') throw new Error('observation incomplete');
+    if (result.status === 'saturated') throw new Error('observation saturated');
+    if (result.status !== 'ok' || !Array.isArray(result.items)) throw new Error('observation invalid');
+    return result.items;
+}
+
+export async function waitForObservationSources(timeoutMs: number = 15_000): Promise<DispatchObservation[]> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        try {
+            return readDispatchObservations();
+        } catch (error) {
+            if (!(error instanceof Error) || error.message !== 'observation incomplete') throw error;
+            await sleep(150);
+        }
+    }
+    throw new Error('Sources d’observation incomplètes ou indisponibles');
 }
 
 function contentionObserved(eventId: string, observations: DispatchObservation[]): boolean {
@@ -625,8 +657,12 @@ function contentionObserved(eventId: string, observations: DispatchObservation[]
 export async function waitForContention(eventId: string, timeoutMs: number = 45_000): Promise<DispatchObservation[]> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        const observations = readDispatchObservations();
-        if (contentionObserved(eventId, observations)) return observations;
+        try {
+            const observations = readDispatchObservations();
+            if (contentionObserved(eventId, observations)) return observations;
+        } catch (error) {
+            if (!(error instanceof Error) || error.message !== 'observation incomplete') throw error;
+        }
         await sleep(150);
     }
     throw new Error('Contention réelle des deux consommateurs non observée');

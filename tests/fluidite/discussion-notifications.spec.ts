@@ -440,10 +440,20 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
         const contentionEvent = fixtures.eventForComment(contention.id);
         eventIds.push(contentionEvent.id);
         await fixtures.waitForContention(contentionEvent.id, 45_000);
-        await fixtures.waitForEventDispatched(contentionEvent.id, 60_000);
+        const contentionFinal = await fixtures.waitForEventDispatched(contentionEvent.id, 60_000);
+        await fixtures.waitForObservationSources(15_000);
+        expect(contentionFinal.dispatched_at).not.toBeNull();
+        expect(recipients(contentionFinal).sort()).toEqual([owner.id, a.id].sort());
+        expect(completedIds(contentionFinal).sort()).toEqual([owner.id, a.id].sort());
+        expect(rejectedReasons(contentionFinal)).toEqual({});
         const contentionRecords = fixtures.recordsForEvent(await fixtures.readSinkRecords(), contentionEvent.id);
+        expect(contentionRecords).toHaveLength(2);
         expect(contentionRecords.filter((record) => record.token === tokens[OWNER])).toHaveLength(1);
         expect(contentionRecords.filter((record) => record.token === tokens[A])).toHaveLength(1);
+        expect(new Set(contentionRecords.map((record) => record.token)))
+            .toEqual(new Set([tokens[OWNER], tokens[A]]));
+        await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
+            && frame.action === 'CREATE' && frame.comment_id === contention.id);
 
         const marker = `E2E fail ${n}`;
         const constraint = 'e2e_notify_fail_' + n.replace(/[^a-z0-9]/gi, '');
