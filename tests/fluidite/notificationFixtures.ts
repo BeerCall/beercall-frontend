@@ -4,6 +4,7 @@ import path from 'node:path';
 import type {APIRequestContext, Browser, BrowserContext, Page} from '@playwright/test';
 import {BACKEND_CONTAINER} from './backendState';
 import {loginAs} from './contextTracker';
+import {assertReleaseIsolation} from './releaseIsolation';
 
 export const SQUAD_ID = 2;
 export const TEST_PASSWORD = 'FluiditeTest2026!';
@@ -490,6 +491,73 @@ function serviceContainer(project: string, service: string): string {
     ], {encoding: 'utf8', timeout: 10_000}).trim().split(/\r?\n/).filter(Boolean);
     if (ids.length !== 1) throw new Error(`Conteneur ${service} absent ou ambigu`);
     return ids[0];
+}
+
+export interface IsolationRefusal {
+    case: string;
+    message: string;
+}
+
+function expectExactRefusal(name: string, expected: string, run: () => void): void {
+    let message: string | null = null;
+    try {
+        run();
+    } catch (error) {
+        message = error instanceof Error ? error.message : null;
+    }
+    if (message === null) throw new Error(`Refus d'isolation ${name} absent`);
+    if (message !== expected) throw new Error(`Refus d'isolation ${name} inattendu`);
+}
+
+function alternateLoopbackUrl(baseURL: string): string {
+    const parsed = new URL(baseURL);
+    const port = Number(parsed.port || '80');
+    const other = port >= 65535 ? 1 : port + 1;
+    return `http://127.0.0.1:${other}`;
+}
+
+/** Four real, closed refusals before any destructive fixture touches the stack. */
+export function assertIsolationRefusals(baseURL: string | undefined): IsolationRefusal[] {
+    if (!baseURL) throw new Error('URL de recette absente : baseline non vérifiable');
+    const originalBackend = process.env.FLUIDITE_BACKEND_CONTAINER;
+    if (!originalBackend) throw new Error('Backend explicite absent : baseline non vérifiable');
+    const project = projectId();
+    const sink = serviceContainer(project, 'notification-sink');
+    const results: IsolationRefusal[] = [];
+    const restore = (): void => {
+        process.env.FLUIDITE_BACKEND_CONTAINER = originalBackend;
+    };
+    try {
+        delete process.env.FLUIDITE_BACKEND_CONTAINER;
+        expectExactRefusal('backend_absent',
+            'Recette isolée requise : URL et backend explicites',
+            () => assertReleaseIsolation(baseURL));
+        restore();
+        results.push({case: 'backend_absent',
+            message: 'Recette isolée requise : URL et backend explicites'});
+
+        expectExactRefusal('non_loopback',
+            'Recette isolée requise : endpoint HTTP loopback uniquement',
+            () => assertReleaseIsolation('http://example.invalid:5181'));
+        results.push({case: 'non_loopback',
+            message: 'Recette isolée requise : endpoint HTTP loopback uniquement'});
+
+        expectExactRefusal('port_mismatch',
+            'URL HTTP et backend ne ciblent pas le même projet isolé',
+            () => assertReleaseIsolation(alternateLoopbackUrl(baseURL)));
+        results.push({case: 'port_mismatch',
+            message: 'URL HTTP et backend ne ciblent pas le même projet isolé'});
+
+        process.env.FLUIDITE_BACKEND_CONTAINER = sink;
+        expectExactRefusal('wrong_role',
+            'Backend hors projet de release E2E jetable',
+            () => assertReleaseIsolation(baseURL));
+        results.push({case: 'wrong_role',
+            message: 'Backend hors projet de release E2E jetable'});
+    } finally {
+        restore();
+    }
+    return results;
 }
 
 export function sampleConsumers(): ConsumerState[] {

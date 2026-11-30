@@ -361,6 +361,10 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
     test.setTimeout(240_000);
     const baseURL = process.env.FLUIDITE_BASE_URL;
     assertReleaseIsolation(baseURL);
+    // Real refusals run before any fixture mutation; the nominal guard is
+    // revalidated on the untouched baseline before tokens and aperos.
+    expect(fixtures.assertIsolationRefusals(baseURL)).toHaveLength(4);
+    assertReleaseIsolation(baseURL);
     const n = nonce();
     const tokens: Record<string, string> = {
         [OWNER]: token(`c3-${n}-p`), [A]: token(`c3-${n}-a`),
