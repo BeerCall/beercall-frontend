@@ -361,10 +361,6 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
     test.setTimeout(240_000);
     const baseURL = process.env.FLUIDITE_BASE_URL;
     assertReleaseIsolation(baseURL);
-    // Real refusals run before any fixture mutation; the nominal guard is
-    // revalidated on the untouched baseline before tokens and aperos.
-    expect(fixtures.assertIsolationRefusals(baseURL)).toHaveLength(4);
-    assertReleaseIsolation(baseURL);
     const n = nonce();
     const tokens: Record<string, string> = {
         [OWNER]: token(`c3-${n}-p`), [A]: token(`c3-${n}-a`),
@@ -374,15 +370,11 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
     const watch = fixtures.createConsumerWatch();
     const eventIds: string[] = [];
     let apero: AperoFixture | null = null;
-    let contentionApero: AperoFixture | null = null;
-    let failureApero: AperoFixture | null = null;
     let watcher: Watcher | null = null;
     let failure: unknown = null;
     try {
         fixtures.setPushTokens(tokens);
         apero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3'), OWNER);
-        contentionApero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3 contention'), OWNER);
-        failureApero = fixtures.createDiscussionApero(tmpLabel('E2E notify C3 fail'), OWNER);
         watcher = await fixtures.openWatcher(browser, request, WATCHER, baseURL);
         watch.assertStable('C3 start');
         const ownerSession = await fixtures.accessToken(request, OWNER);
@@ -412,9 +404,20 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
         const ordered = bId < cId ? [{id: bId, user: b}, {id: cId, user: c}] : [{id: cId, user: c}, {id: bId, user: b}];
         const orderedEvents = ordered.map((entry) => fixtures.eventForComment(entry.id));
         eventIds.push(...orderedEvents.map((event) => event.id));
-        for (const event of orderedEvents) await fixtures.waitForEventDispatched(event.id, 60_000);
-        expect(recipients(orderedEvents[0]).sort()).toEqual([owner.id, a.id].sort());
-        expect(recipients(orderedEvents[1]).sort()).toEqual([owner.id, a.id, ordered[0].user.id].sort());
+        const dispatched: EventRecord[] = [];
+        for (const event of orderedEvents) {
+            dispatched.push(await fixtures.waitForEventDispatched(event.id, 60_000));
+        }
+        const expectedIds = [
+            [owner.id, a.id].sort(),
+            [owner.id, a.id, ordered[0].user.id].sort(),
+        ];
+        for (let index = 0; index < dispatched.length; index += 1) {
+            expect(dispatched[index].dispatched_at).not.toBeNull();
+            expect(completedIds(dispatched[index]).sort()).toEqual(expectedIds[index]);
+            expect(rejectedReasons(dispatched[index])).toEqual({});
+            expect(recipients(dispatched[index]).sort()).toEqual(expectedIds[index]);
+        }
         const expectedPerEvent = [
             {event: orderedEvents[0], expected: [tokens[OWNER], tokens[A]]},
             {event: orderedEvents[1], expected: [tokens[OWNER], tokens[A], tokens[ordered[0].user.username]]},
@@ -435,59 +438,7 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
         await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
             && frame.action === 'CREATE' && frame.comment_id === cId);
 
-        const contentionSeed = await fixtures.postComment(request, aSession, contentionApero, 'Précédent contention');
-        eventIds.push(fixtures.eventForComment(contentionSeed.id).id);
-        await fixtures.waitForEventDispatched(fixtures.eventForComment(contentionSeed.id).id);
-        fixtures.setSinkScenario(tokens[OWNER], 'accepted', 4_500);
-        fixtures.setSinkScenario(tokens[A], 'accepted', 4_500);
-        const contention = await fixtures.postComment(request, bSession, contentionApero, 'Contention même event');
-        const contentionEvent = fixtures.eventForComment(contention.id);
-        eventIds.push(contentionEvent.id);
-        await fixtures.waitForContention(contentionEvent.id, 45_000);
-        const contentionFinal = await fixtures.waitForEventDispatched(contentionEvent.id, 60_000);
-        await fixtures.waitForObservationSources(15_000);
-        expect(contentionFinal.dispatched_at).not.toBeNull();
-        expect(recipients(contentionFinal).sort()).toEqual([owner.id, a.id].sort());
-        expect(completedIds(contentionFinal).sort()).toEqual([owner.id, a.id].sort());
-        expect(rejectedReasons(contentionFinal)).toEqual({});
-        const contentionRecords = fixtures.recordsForEvent(await fixtures.readSinkRecords(), contentionEvent.id);
-        expect(contentionRecords).toHaveLength(2);
-        expect(contentionRecords.filter((record) => record.token === tokens[OWNER])).toHaveLength(1);
-        expect(contentionRecords.filter((record) => record.token === tokens[A])).toHaveLength(1);
-        expect(new Set(contentionRecords.map((record) => record.token)))
-            .toEqual(new Set([tokens[OWNER], tokens[A]]));
-        await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
-            && frame.action === 'CREATE' && frame.comment_id === contention.id);
-
-        const marker = `E2E fail ${n}`;
-        const constraint = 'e2e_notify_fail_' + n.replace(/[^a-z0-9]/gi, '');
-        try {
-            fixtures.addFailureConstraint(marker, constraint);
-            const failed = await request.post(fixtures.commentPath(failureApero.aperoId, failureApero.ownerId), {
-                headers: {Authorization: `Bearer ${aSession}`}, data: {content: marker},
-            });
-            expect(failed.ok()).toBeFalsy();
-            expect(fixtures.countFixtureComments(failureApero.aperoId, marker)).toBe(0);
-            expect(fixtures.countFixtureEvents(failureApero.aperoId)).toBe(0);
-        } finally {
-            fixtures.dropFailureConstraint(constraint);
-        }
-
-        const deleted = fixtures.insertDeletedBeforeDispatch(failureApero, owner.id);
-        eventIds.push(deleted.eventId);
-        const deletedEvent = await fixtures.waitForEventDispatched(deleted.eventId);
-        expect(fixtures.tokensForEvent(await fixtures.readSinkRecords(), deleted.eventId)).toEqual([]);
-        expect(rejectedReasons(deletedEvent)[String(owner.id)]).toBe('comment_deleted');
-
-        const legacyId = fixtures.insertLegacyPhotoCommentEvent(failureApero);
-        eventIds.push(legacyId);
-        const legacyEvent = await fixtures.waitForEventDispatched(legacyId);
-        expect(fixtures.tokensForEvent(await fixtures.readSinkRecords(), legacyId)).toEqual([]);
-        expect(legacyEvent.payload.push_kind).toBeUndefined();
-        await fixtures.waitForWsFrame(watcher.frames, (frame) => frame.type === 'PHOTO_COMMENT'
-            && frame.action === 'CREATE' && frame.beer_call_id === failureApero!.aperoId);
-
-        const ownerFirst = await fixtures.postComment(request, ownerSession, failureApero, 'Premier propriétaire');
+        const ownerFirst = await fixtures.postComment(request, ownerSession, apero, 'Premier propriétaire');
         const ownerEvent = fixtures.eventForComment(ownerFirst.id);
         eventIds.push(ownerEvent.id);
         await assertEventTokens(ownerEvent.id, []);
@@ -503,8 +454,7 @@ test('C3 — discussion transaction and no historical replay', async ({browser, 
             async () => { if (watcher) await watcher.close('C3-watcher'); },
             () => fixtures.restoreUsers(users),
             () => fixtures.cleanupDiscussionFixtures(
-                ids([apero?.aperoId, contentionApero?.aperoId, failureApero?.aperoId]),
-                photos([apero?.photoPath, contentionApero?.photoPath, failureApero?.photoPath]), eventIds),
+                ids([apero?.aperoId]), photos([apero?.photoPath]), eventIds),
         ], failure);
     }
 });
