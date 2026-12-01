@@ -151,7 +151,7 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
         );
     };
 
-    const blocked = candidates.isFetching || candidates.expired || candidates.windowEnded;
+    const blocked = candidates.isFetching || candidates.isPaused || candidates.expired || candidates.windowEnded;
 
     if (typeof document === 'undefined') return null;
 
@@ -221,16 +221,21 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
                             {!candidates.expired && query.length >= 3 && candidates.isPending && (
                                 <p className="text-xs text-gray-400 font-bold text-center py-6">Recherche…</p>
                             )}
-                            {!candidates.expired && query.length >= 3 && candidates.isError && (
+                            {!candidates.expired && candidates.isPaused && (
+                                <p role="alert" className="text-xs font-bold text-amber-700 text-center py-6">
+                                    Réseau indisponible. La recherche reprendra à la reconnexion.
+                                </p>
+                            )}
+                            {!candidates.expired && !candidates.isPaused && query.length >= 3 && candidates.isError && (
                                 <p role="alert" className="text-xs text-red-600 font-bold text-center py-6">
                                     {candidatesError(candidates.error)}
                                 </p>
                             )}
-                            {!candidates.expired && !candidates.isError && query.length >= 3
+                            {!candidates.expired && !candidates.isPaused && !candidates.isError && query.length >= 3
                                 && candidates.data && candidates.data.items.length === 0 && (
                                 <p className="text-xs text-gray-400 font-bold text-center py-6">Aucun compte trouvé.</p>
                             )}
-                            {!candidates.expired && !candidates.isError && candidates.data?.items.map((candidate) => (
+                            {!candidates.expired && !candidates.isPaused && !candidates.isError && candidates.data?.items.map((candidate) => (
                                 <div key={candidate.user_id}
                                      className="flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
                                     <span className="font-bold text-sm text-gray-800 truncate">{candidate.username}</span>
