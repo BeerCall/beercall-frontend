@@ -500,6 +500,8 @@ export interface InvitationAperoOptions {
     createdOffsetSeconds?: number;
     scheduledOffsetSeconds?: number | null;
     status?: 'active' | 'scheduled' | 'ended' | 'cancelled';
+    latitude?: number;
+    longitude?: number;
 }
 
 export interface InvitationRow {
@@ -517,16 +519,20 @@ export function createInvitationUsers(usernames: string[]): Array<{id: number; u
 import json
 from db.database import SessionLocal
 from models.user import User
+from passlib.context import CryptContext
 names = json.loads(${pyJson(usernames)})
+hashed = CryptContext(schemes=['bcrypt'], deprecated='auto').hash(${pyString(TEST_PASSWORD)})
 db = SessionLocal()
 try:
     created = []
     for name in names:
         user = db.query(User).filter_by(username=name).first()
         if user is None:
-            user = User(username=name, hashed_password='e2e-not-login')
+            user = User(username=name, hashed_password=hashed)
             db.add(user)
             db.flush()
+        else:
+            user.hashed_password = hashed
         created.append({'id': user.id, 'username': user.username})
     db.commit()
     print(json.dumps(created))
@@ -567,7 +573,7 @@ try:
               'ended': AperoStatus.ENDED, 'cancelled': AperoStatus.CANCELLED}[status_name]
     apero = Apero(
         squad_id=${SQUAD_ID}, creator_id=owner.id, location_name=label,
-        latitude=48.8566, longitude=2.3522, status=status,
+        latitude=${options.latitude ?? 48.8566}, longitude=${options.longitude ?? 2.3522}, status=status,
         scheduled_for=scheduled, started_at=started,
         ended_at=(started + timedelta(hours=4)) if started is not None else None,
         created_at=now - timedelta(seconds=created_offset),
