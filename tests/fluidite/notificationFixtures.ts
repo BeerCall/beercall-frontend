@@ -492,6 +492,256 @@ function serviceContainer(project: string, service: string): string {
     return ids[0];
 }
 
+export interface InvitationAperoOptions {
+    label: string;
+    owner: string;
+    participants?: Array<{username: string; status: 'joined' | 'declined' | 'ghost'}>;
+    startedOffsetSeconds?: number | null;
+    createdOffsetSeconds?: number;
+    scheduledOffsetSeconds?: number | null;
+    status?: 'active' | 'scheduled' | 'ended' | 'cancelled';
+}
+
+export interface InvitationRow {
+    id: string;
+    recipient_id: number;
+    sender_id: number | null;
+    window_index: number;
+    event_id: string | null;
+    created_at: string;
+}
+
+export function createInvitationUsers(usernames: string[]): Array<{id: number; username: string}> {
+    if (usernames.length === 0) return [];
+    return backendJson(`
+import json
+from db.database import SessionLocal
+from models.user import User
+names = json.loads(${pyJson(usernames)})
+db = SessionLocal()
+try:
+    created = []
+    for name in names:
+        user = db.query(User).filter_by(username=name).first()
+        if user is None:
+            user = User(username=name, hashed_password='e2e-not-login')
+            db.add(user)
+            db.flush()
+        created.append({'id': user.id, 'username': user.username})
+    db.commit()
+    print(json.dumps(created))
+finally:
+    db.close()
+`) as Array<{id: number; username: string}>;
+}
+
+export function setupInvitationApero(options: InvitationAperoOptions): {aperoId: number; ownerId: number} {
+    const participants = options.participants ?? [];
+    const startedOffset = options.startedOffsetSeconds === undefined
+        ? '0'
+        : options.startedOffsetSeconds === null ? 'None' : String(options.startedOffsetSeconds);
+    const createdOffset = options.createdOffsetSeconds ?? 0;
+    const scheduledOffset = options.scheduledOffsetSeconds === undefined || options.scheduledOffsetSeconds === null
+        ? 'None'
+        : String(options.scheduledOffsetSeconds);
+    return backendJson(`
+import json
+from datetime import datetime, timezone, timedelta
+from db.database import SessionLocal
+from models.apero import Apero, AperoParticipant, AperoStatus, ParticipationStatus
+from models.user import User
+owner_name = ${pyString(options.owner)}
+label = ${pyString(options.label)}
+participants = json.loads(${pyJson(participants)})
+started_offset = ${startedOffset}
+created_offset = ${createdOffset}
+scheduled_offset = ${scheduledOffset}
+status_name = ${pyString(options.status ?? 'active')}
+db = SessionLocal()
+try:
+    owner = db.query(User).filter_by(username=owner_name).one()
+    now = datetime.now(timezone.utc)
+    started = None if started_offset is None else now - timedelta(seconds=started_offset)
+    scheduled = None if scheduled_offset is None else now + timedelta(seconds=scheduled_offset)
+    status = {'active': AperoStatus.ACTIVE, 'scheduled': AperoStatus.SCHEDULED,
+              'ended': AperoStatus.ENDED, 'cancelled': AperoStatus.CANCELLED}[status_name]
+    apero = Apero(
+        squad_id=${SQUAD_ID}, creator_id=owner.id, location_name=label,
+        latitude=48.8566, longitude=2.3522, status=status,
+        scheduled_for=scheduled, started_at=started,
+        ended_at=(started + timedelta(hours=4)) if started is not None else None,
+        created_at=now - timedelta(seconds=created_offset),
+    )
+    db.add(apero)
+    db.flush()
+    rows = [{'username': owner_name, 'status': 'joined'}] + participants
+    seen = set()
+    for row in rows:
+        if row['username'] in seen:
+            continue
+        seen.add(row['username'])
+        user = db.query(User).filter_by(username=row['username']).one()
+        mapped = {'joined': ParticipationStatus.JOINED,
+                  'declined': ParticipationStatus.DECLINED,
+                  'ghost': ParticipationStatus.GHOST}[row['status']]
+        db.add(AperoParticipant(apero_id=apero.id, user_id=user.id, status=mapped, created_at=now))
+    db.commit()
+    print(json.dumps({'aperoId': apero.id, 'ownerId': owner.id}))
+except Exception:
+    db.rollback()
+    raise
+finally:
+    db.close()
+`) as {aperoId: number; ownerId: number};
+}
+
+export function updateInvitationApero(aperoId: number, options: {
+    startedOffsetSeconds?: number | null;
+    scheduledOffsetSeconds?: number | null;
+    status?: 'active' | 'scheduled' | 'ended' | 'cancelled';
+}): void {
+    const assignments: string[] = [];
+    if (options.startedOffsetSeconds !== undefined) {
+        assignments.push(options.startedOffsetSeconds === null
+            ? "fields['started_at'] = None"
+            : `fields['started_at'] = now - timedelta(seconds=${options.startedOffsetSeconds})`);
+    }
+    if (options.scheduledOffsetSeconds !== undefined) {
+        assignments.push(options.scheduledOffsetSeconds === null
+            ? "fields['scheduled_for'] = None"
+            : `fields['scheduled_for'] = now + timedelta(seconds=${options.scheduledOffsetSeconds})`);
+    }
+    if (options.status !== undefined) {
+        assignments.push(`fields['status'] = {'active': AperoStatus.ACTIVE, 'scheduled': AperoStatus.SCHEDULED, `
+            + `'ended': AperoStatus.ENDED, 'cancelled': AperoStatus.CANCELLED}[${pyString(options.status)}]`);
+    }
+    boundedPython(`
+from datetime import datetime, timezone, timedelta
+from db.database import SessionLocal
+from models.apero import Apero, AperoStatus
+now = datetime.now(timezone.utc)
+fields = {}
+${assignments.join('\n')}
+if fields:
+    db = SessionLocal()
+    try:
+        db.query(Apero).filter(Apero.id == ${aperoId}).update(fields, synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+`);
+}
+
+export function addInvitationParticipant(aperoId: number, username: string,
+    status: 'joined' | 'declined' | 'ghost' = 'joined'): void {
+    boundedPython(`
+from datetime import datetime, timezone
+from db.database import SessionLocal
+from models.apero import AperoParticipant, ParticipationStatus
+from models.user import User
+db = SessionLocal()
+try:
+    user = db.query(User).filter_by(username=${pyString(username)}).one()
+    existing = db.query(AperoParticipant).filter_by(apero_id=${aperoId}, user_id=user.id).first()
+    mapped = {'joined': ParticipationStatus.JOINED, 'declined': ParticipationStatus.DECLINED,
+              'ghost': ParticipationStatus.GHOST}[${pyString(status)}]
+    if existing is None:
+        db.add(AperoParticipant(apero_id=${aperoId}, user_id=user.id, status=mapped,
+                                created_at=datetime.now(timezone.utc)))
+    else:
+        existing.status = mapped
+    db.commit()
+finally:
+    db.close()
+`);
+}
+
+export function invitationRows(aperoId: number): InvitationRow[] {
+    return backendJson(`
+import json
+from db.database import SessionLocal
+from models.apero_invitation import AperoInvitation
+db = SessionLocal()
+try:
+    rows = db.query(AperoInvitation).filter(AperoInvitation.apero_id == ${aperoId}).order_by(AperoInvitation.created_at).all()
+    print(json.dumps([{
+        'id': str(row.id), 'recipient_id': row.recipient_id, 'sender_id': row.sender_id,
+        'window_index': int(row.window_index), 'event_id': str(row.event_id) if row.event_id else None,
+        'created_at': row.created_at.isoformat() if row.created_at else None,
+    } for row in rows]))
+finally:
+    db.close()
+`) as InvitationRow[];
+}
+
+export function invitationEventIds(aperoId: number): string[] {
+    return backendJson(`
+import json
+from db.database import SessionLocal
+from models.realtime_event import RealtimeEvent
+db = SessionLocal()
+try:
+    ids = []
+    for event in db.query(RealtimeEvent).all():
+        payload = event.payload or {}
+        if payload.get('beer_call_id') == ${aperoId} and payload.get('push_kind') == 'apero_invitation_v1':
+            ids.append(str(event.id))
+    print(json.dumps(ids))
+finally:
+    db.close()
+`) as string[];
+}
+
+export function invitationAccess(aperoId: number, username: string): {squadMember: boolean; participant: string | null} {
+    return backendJson(`
+import json
+from db.database import SessionLocal
+from models.apero import Apero, AperoParticipant
+from models.user import User
+from models.squad import Squad
+db = SessionLocal()
+try:
+    user = db.query(User).filter_by(username=${pyString(username)}).one()
+    apero = db.get(Apero, ${aperoId})
+    squad = db.get(Squad, apero.squad_id)
+    participant = db.query(AperoParticipant).filter_by(apero_id=apero.id, user_id=user.id).first()
+    print(json.dumps({
+        'squadMember': any(member.id == user.id for member in squad.members),
+        'participant': participant.status.value if participant else None,
+    }))
+finally:
+    db.close()
+`) as {squadMember: boolean; participant: string | null};
+}
+
+export function cleanupInvitationFixtures(aperoIds: number[], usernames: string[]): void {
+    boundedPython(`
+import json
+from db.database import SessionLocal
+from models.apero import Apero, AperoParticipant
+from models.apero_invitation import AperoInvitation
+from models.realtime_event import RealtimeEvent
+from models.user import User
+apero_ids = json.loads(${pyJson(aperoIds)})
+names = json.loads(${pyJson(usernames)})
+db = SessionLocal()
+try:
+    if apero_ids:
+        db.query(AperoInvitation).filter(AperoInvitation.apero_id.in_(apero_ids)).delete(synchronize_session=False)
+        for event in db.query(RealtimeEvent).all():
+            payload = event.payload or {}
+            if payload.get('beer_call_id') in apero_ids:
+                db.delete(event)
+        db.query(AperoParticipant).filter(AperoParticipant.apero_id.in_(apero_ids)).delete(synchronize_session=False)
+        db.query(Apero).filter(Apero.id.in_(apero_ids)).delete(synchronize_session=False)
+    if names:
+        db.query(User).filter(User.username.in_(names)).delete(synchronize_session=False)
+    db.commit()
+finally:
+    db.close()
+`);
+}
+
 export function sampleConsumers(): ConsumerState[] {
     const project = projectId();
     return ['backend', 'notification-relay-2', 'notification-sink'].map((service) => {
