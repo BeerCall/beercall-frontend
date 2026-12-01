@@ -104,7 +104,7 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
             onClose={() => setInviteTarget(null)}
             squadId={inviteTarget?.squadId ?? squadId}
             beerCallId={inviteTarget?.beerCallId ?? ''}
-            fallbackFocusSelector="[data-bottom-nav]"
+            fallbackFocusSelector="[data-bottom-nav] button:not([disabled])"
         />
     </div>
     );
