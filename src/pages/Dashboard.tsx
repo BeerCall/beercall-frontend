@@ -218,6 +218,7 @@ export default function Dashboard() {
                 <div data-testid="dashboard-bottom-wrapper" className="absolute bottom-0 inset-x-0 flex flex-col pointer-events-none z-[70]">
                     {dashboard.id && dashboard.squadDetails && (
                         <Timeline 
+                            key={dashboard.id}
                             squadDetails={dashboard.squadDetails}
                             squadId={dashboard.id}
                             navigate={dashboard.navigate}

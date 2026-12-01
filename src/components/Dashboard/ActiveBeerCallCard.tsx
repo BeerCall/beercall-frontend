@@ -1,8 +1,7 @@
-import React, {useCallback, useState} from 'react';
+import React from 'react';
 import { MapPin, Users, MessageCircle, Camera, Waves, UserPlus } from 'lucide-react';
 import type { BeerCall } from '../../types/dashboard';
 import { ScrollingLabel } from './ScrollingLabel';
-import InviteAperoModal from '../Modals/InviteAperoModal';
 
 interface ActiveBeerCallCardProps {
     call: BeerCall;
@@ -12,6 +11,7 @@ interface ActiveBeerCallCardProps {
     setSelectedBeerCall: (call: BeerCall | null) => void;
     setIsWorldsModalOpen: (id: string) => void;
     timeAgo: (dateString?: string) => string;
+    onInvite: () => void;
 }
 
 export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
@@ -21,10 +21,9 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
     navigate,
     setSelectedBeerCall,
     setIsWorldsModalOpen,
-    timeAgo
+    timeAgo,
+    onInvite
 }) => {
-    const [inviteOpen, setInviteOpen] = useState(false);
-    const closeInvite = useCallback(() => setInviteOpen(false), []);
     const participation = call.user_status === 'joined' ? {
         label: 'REJOINT', frame: 'bg-gradient-to-br from-blue-50 to-white border border-blue-100 shadow-[0_8px_20px_rgb(59,130,246,0.15)]',
         badge: 'bg-blue-100 text-blue-800', dot: 'bg-blue-600', icon: 'text-blue-500',
@@ -40,7 +39,6 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
     };
     const StatusIcon = call.user_status === 'declined' ? Waves : MapPin;
     return (
-        <>
         <div onClick={() => focusOnLocation(call.longitude, call.latitude)}
              className={`w-[220px] h-[130px] relative overflow-hidden rounded-3xl p-3.5 snap-center flex-shrink-0 cursor-pointer active:scale-95 transition-all duration-300 hover:-translate-y-1 flex flex-col justify-between ${participation.frame} group`}>
             <div>
@@ -58,7 +56,7 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
                                 aria-label="Inviter à cet apéro"
                                 onClick={(event) => {
                                     event.stopPropagation();
-                                    setInviteOpen(true);
+                                    onInvite();
                                 }}
                                 className="p-1 rounded-full bg-amber-100 text-amber-700 hover:bg-amber-200 active:scale-95 transition-all"
                             >
@@ -118,12 +116,5 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
                 )}
             </div>
         </div>
-        <InviteAperoModal
-            isOpen={inviteOpen}
-            onClose={closeInvite}
-            squadId={squadId}
-            beerCallId={call.id}
-        />
-        </>
     );
 };

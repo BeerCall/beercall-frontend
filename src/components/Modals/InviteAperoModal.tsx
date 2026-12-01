@@ -11,6 +11,7 @@ interface Props {
     onClose: () => void;
     squadId: string;
     beerCallId: string;
+    fallbackFocusSelector?: string;
 }
 
 function reasonLabel(candidate: InvitationCandidate): string {
@@ -47,7 +48,7 @@ function candidatesError(error: unknown): string {
     return 'Recherche indisponible. Vérifie la connexion.';
 }
 
-export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}: Props) {
+export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, fallbackFocusSelector}: Props) {
     const [rawQuery, setRawQuery] = useState('');
     const [query, setQuery] = useState('');
     const [feedback, setFeedback] = useState<string | null>(null);
@@ -75,9 +76,13 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
             window.clearTimeout(timer);
             const opener = openerRef.current;
             openerRef.current = null;
-            if (opener?.isConnected) opener.focus();
+            if (opener?.isConnected) {
+                opener.focus();
+            } else if (fallbackFocusSelector) {
+                document.querySelector<HTMLElement>(fallbackFocusSelector)?.focus();
+            }
         };
-    }, [isOpen]);
+    }, [isOpen, fallbackFocusSelector]);
 
     useEffect(() => {
         if (!isOpen) return;
