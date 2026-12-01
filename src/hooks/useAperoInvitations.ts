@@ -1,3 +1,4 @@
+import {useEffect, useRef, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {api} from '../lib/api';
 import type {
@@ -24,7 +25,7 @@ export function useInvitationCandidates(
 ) {
     const normalized = query.trim();
     const ready = enabled && Boolean(squadId && beerCallId) && normalized.length >= 3;
-    return useQuery({
+    const result = useQuery({
         queryKey: candidatesKey({squadId, beerCallId}, normalized),
         queryFn: async ({signal}) => {
             const response = await api.get<InvitationCandidates>(
@@ -35,8 +36,66 @@ export function useInvitationCandidates(
         },
         enabled: ready,
         retry: false,
-        staleTime: 15_000,
+        staleTime: 0,
+        refetchOnMount: 'always',
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
     });
+
+    const [expired, setExpired] = useState(false);
+    const [windowEnded, setWindowEnded] = useState(false);
+    const nudged = useRef('');
+    const refetch = result.refetch;
+
+    useEffect(() => {
+        const data = result.data;
+        if (!ready || !data) {
+            const reset = window.setTimeout(() => {
+                setExpired(false);
+                setWindowEnded(false);
+            }, 0);
+            return () => window.clearTimeout(reset);
+        }
+        let cancelled = false;
+        let timer: number | undefined;
+        const evaluate = () => {
+            if (cancelled) return;
+            const serverOffset = Date.parse(data.server_now) - Date.now();
+            const serverNow = Date.now() + serverOffset;
+            const aperoExpire = Date.parse(data.apero_expires_at);
+            const windowEnd = Date.parse(data.window_ends_at);
+            const isExpired = serverNow >= aperoExpire;
+            const ended = data.window_index === 0 && serverNow >= windowEnd;
+            setExpired(isExpired);
+            setWindowEnded(ended);
+            if (isExpired) return;
+            const next = Math.min(windowEnd, aperoExpire) - serverNow;
+            if (next > 0) {
+                // Réveil à l'échéance serveur (créneau 1 ou fermeture), puis revalidation.
+                timer = window.setTimeout(() => {
+                    evaluate();
+                    void refetch();
+                }, Math.min(Math.max(next, 250), 4 * 60 * 60 * 1000));
+                return;
+            }
+            // Échéance déjà franchie : une seule relance par payload serveur, jamais
+            // une boucle à délai zéro. La réponse suivante fournit le créneau 1 ou 409.
+            const marker = `${data.server_now}:${data.window_index}`;
+            if (nudged.current === marker) return;
+            nudged.current = marker;
+            timer = window.setTimeout(() => {
+                evaluate();
+                void refetch();
+            }, 500);
+        };
+        timer = window.setTimeout(evaluate, 0);
+        return () => {
+            cancelled = true;
+            if (timer !== undefined) window.clearTimeout(timer);
+        };
+    }, [ready, result.data, refetch]);
+
+    return {...result, expired, windowEnded};
 }
 
 export function useCreateInvitation({squadId, beerCallId}: InvitationScope) {

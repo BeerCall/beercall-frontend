@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {motion, AnimatePresence} from 'framer-motion';
 import {isAxiosError} from 'axios';
@@ -39,15 +39,32 @@ function invitationError(error: unknown): string {
     return 'Réseau indisponible. Réessaie quand la connexion revient.';
 }
 
+function candidatesError(error: unknown): string {
+    if (!isAxiosError(error)) return 'Recherche indisponible pour le moment.';
+    const status = error.response?.status;
+    if (status === 403) return "Tu n'es plus participant à cet apéro.";
+    if (status === 409) return "Cet apéro n'est plus actif.";
+    return 'Recherche indisponible. Vérifie la connexion.';
+}
+
 export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}: Props) {
     const [rawQuery, setRawQuery] = useState('');
     const [query, setQuery] = useState('');
     const [feedback, setFeedback] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const openerRef = useRef<HTMLElement | null>(null);
+    const panelRef = useRef<HTMLDivElement | null>(null);
 
     const candidates = useInvitationCandidates({squadId, beerCallId}, query, isOpen);
     const invitation = useCreateInvitation({squadId, beerCallId});
+
+    const close = useCallback(() => {
+        setRawQuery('');
+        setQuery('');
+        setFeedback(null);
+        openerRef.current?.focus?.();
+        onClose();
+    }, [onClose]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -55,8 +72,36 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
         const timer = window.setTimeout(() => inputRef.current?.focus(), 50);
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                event.preventDefault();
                 event.stopPropagation();
                 close();
+                return;
+            }
+            if (event.key !== 'Tab') return;
+            const panel = panelRef.current;
+            if (!panel) return;
+            const focusables = Array.from(panel.querySelectorAll<HTMLElement>(
+                'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            )).filter((element) => element.getClientRects().length > 0);
+            if (focusables.length === 0) {
+                event.preventDefault();
+                panel.focus();
+                return;
+            }
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = document.activeElement;
+            if (!panel.contains(active)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+                return;
+            }
+            if (event.shiftKey && active === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && active === last) {
+                event.preventDefault();
+                first.focus();
             }
         };
         document.addEventListener('keydown', onKeyDown);
@@ -64,8 +109,7 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
             window.clearTimeout(timer);
             document.removeEventListener('keydown', onKeyDown);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOpen]);
+    }, [isOpen, close]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -75,14 +119,6 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
         }, 300);
         return () => window.clearTimeout(timer);
     }, [rawQuery, isOpen]);
-
-    const close = () => {
-        setRawQuery('');
-        setQuery('');
-        setFeedback(null);
-        openerRef.current?.focus?.();
-        onClose();
-    };
 
     const invite = (candidate: InvitationCandidate) => {
         invitation.mutate(
@@ -105,6 +141,8 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
         );
     };
 
+    const blocked = candidates.isFetching || candidates.expired || candidates.windowEnded;
+
     if (typeof document === 'undefined') return null;
 
     return createPortal(
@@ -117,6 +155,8 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
                         onClick={close}
                     />
                     <motion.div
+                        ref={panelRef}
+                        tabIndex={-1}
                         initial={{y: '100%'}} animate={{y: 0}} exit={{y: '100%'}}
                         transition={{type: 'spring', damping: 26, stiffness: 220}}
                         role="dialog" aria-modal="true" aria-labelledby="invite-apero-title"
@@ -155,27 +195,38 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
                             </p>
                         )}
                         <div className="flex-1 overflow-y-auto min-h-[120px]">
-                            {rawQuery.trim().length > 0 && rawQuery.trim().length < 3 && (
-                                <p className="text-xs text-gray-400 font-bold text-center py-6">Saisis au moins 3 caractères.</p>
-                            )}
-                            {query.length >= 3 && candidates.isPending && (
-                                <p className="text-xs text-gray-400 font-bold text-center py-6">Recherche…</p>
-                            )}
-                            {query.length >= 3 && candidates.isError && (
-                                <p role="alert" className="text-xs text-red-600 font-bold text-center py-6">
-                                    Recherche indisponible. Vérifie la connexion.
+                            {candidates.expired && (
+                                <p role="status" className="text-xs font-bold text-gray-600 text-center py-6">
+                                    Cet apéro est terminé.
                                 </p>
                             )}
-                            {query.length >= 3 && candidates.data && candidates.data.items.length === 0 && (
+                            {!candidates.expired && candidates.windowEnded && (
+                                <p role="status" className="text-xs font-bold text-amber-700 text-center py-6">
+                                    Mise à jour du créneau…
+                                </p>
+                            )}
+                            {!candidates.expired && rawQuery.trim().length > 0 && rawQuery.trim().length < 3 && (
+                                <p className="text-xs text-gray-400 font-bold text-center py-6">Saisis au moins 3 caractères.</p>
+                            )}
+                            {!candidates.expired && query.length >= 3 && candidates.isPending && (
+                                <p className="text-xs text-gray-400 font-bold text-center py-6">Recherche…</p>
+                            )}
+                            {!candidates.expired && query.length >= 3 && candidates.isError && (
+                                <p role="alert" className="text-xs text-red-600 font-bold text-center py-6">
+                                    {candidatesError(candidates.error)}
+                                </p>
+                            )}
+                            {!candidates.expired && !candidates.isError && query.length >= 3
+                                && candidates.data && candidates.data.items.length === 0 && (
                                 <p className="text-xs text-gray-400 font-bold text-center py-6">Aucun compte trouvé.</p>
                             )}
-                            {candidates.data?.items.map((candidate) => (
+                            {!candidates.expired && !candidates.isError && candidates.data?.items.map((candidate) => (
                                 <div key={candidate.user_id}
                                      className="flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
                                     <span className="font-bold text-sm text-gray-800 truncate">{candidate.username}</span>
                                     <button
                                         type="button"
-                                        disabled={!candidate.can_invite || invitation.isPending}
+                                        disabled={!candidate.can_invite || invitation.isPending || blocked}
                                         onClick={() => invite(candidate)}
                                         className="shrink-0 text-[10px] font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-amber-500 text-white disabled:bg-gray-200 disabled:text-gray-500 active:scale-95 transition-all"
                                     >
