@@ -76,6 +76,16 @@ function rejectedReasons(event: fixtures.EventRecord): Record<string, string> {
     return value && typeof value === 'object' ? value as Record<string, string> : {};
 }
 
+async function cleanupAll(aperos: number[], users: string[],
+    userStates: fixtures.InvitationUserState[] = []): Promise<void> {
+    const uploads = fixtures.invitationUploadPaths(aperos);
+    await fixtures.cleanupIndependent([
+        () => fixtures.restoreInvitationUsers(userStates),
+        () => fixtures.cleanupInvitationFixtures(aperos, users),
+        () => fixtures.removeInvitationUploads(uploads),
+    ], null);
+}
+
 test('I1 — UI cross-squad, DECLINED invitable, rechargement et quota partagé', async ({page, request}) => {
     test.setTimeout(180_000);
     assertReleaseIsolation(process.env.FLUIDITE_BASE_URL);
@@ -127,7 +137,7 @@ test('I1 — UI cross-squad, DECLINED invitable, rechargement et quota partagé'
         })).status()).toBe(403);
         expect(fixtures.invitationAccess(aperoId, target)).toEqual({squadMember: false, participant: null});
     } finally {
-        fixtures.cleanupInvitationFixtures(aperos, users);
+        await cleanupAll(aperos, users);
     }
 });
 
@@ -139,10 +149,10 @@ test('I2 — double clic et deux sessions : un seul slot et un seul événement'
     const label = `E2E invitations race ${n}`;
     const aperos: number[] = [];
     const users = [target];
-    let snapshot: fixtures.UserSnapshot[] = [];
+    let snapshot: fixtures.InvitationUserState[] = [];
     try {
         const [targetRow] = fixtures.createInvitationUsers([target]);
-        snapshot = fixtures.snapshotUsers([target]);
+        snapshot = fixtures.snapshotInvitationUsers([target]);
         fixtures.setPushTokens({[target]: inviteToken(n)});
         const {aperoId} = fixtures.setupInvitationApero({
             label, owner: OWNER, participants: [{username: SENDER, status: 'joined'}],
@@ -169,8 +179,7 @@ test('I2 — double clic et deux sessions : un seul slot et un seul événement'
         expect(records).toHaveLength(1);
         expect(records[0].token).toBe(inviteToken(n));
     } finally {
-        fixtures.restoreUsers(snapshot);
-        fixtures.cleanupInvitationFixtures(aperos, users);
+        await cleanupAll(aperos, users, snapshot);
     }
 });
 
@@ -181,6 +190,7 @@ test('I3 — deux créneaux du même couple, expiration, démarrage réel et rep
     const label = `E2E invitations windows ${n}`;
     const aperos: number[] = [];
     const users = [`E2EInviteW0${n}`, `E2EInviteW1${n}`];
+    const ownerState = fixtures.snapshotInvitationUsers([OWNER]);
     try {
         const created = fixtures.createInvitationUsers(users);
         const ownerToken = await fixtures.accessToken(request, OWNER);
@@ -239,7 +249,7 @@ test('I3 — deux créneaux du même couple, expiration, démarrage réel et rep
         expect(fallback.status()).toBe(201);
         expect((await fallback.json() as {window_index: number}).window_index).toBe(0);
     } finally {
-        fixtures.cleanupInvitationFixtures(aperos, users);
+        await cleanupAll(aperos, users, ownerState);
     }
 });
 
@@ -312,7 +322,7 @@ test('I4 — permissions, payload strict, parsing bc, recherche et accès privé
         }
         expect(fixtures.invitationAccess(aperoId, target.username)).toEqual({squadMember: false, participant: null});
     } finally {
-        fixtures.cleanupInvitationFixtures(aperos, users);
+        await cleanupAll(aperos, users);
     }
 });
 
@@ -323,10 +333,10 @@ test('I5 — transport pending/reprise, cible rejointe et aucun droit privé', a
     const target = `E2EInviteRetry${n}`;
     const aperos: number[] = [];
     const users = [target];
-    let snapshot: fixtures.UserSnapshot[] = [];
+    let snapshot: fixtures.InvitationUserState[] = [];
     try {
         const [targetRow] = fixtures.createInvitationUsers([target]);
-        snapshot = fixtures.snapshotUsers([target, OTHER, NO_TOKEN]);
+        snapshot = fixtures.snapshotInvitationUsers([target, OTHER, NO_TOKEN]);
         fixtures.setPushTokens({[target]: inviteToken(`retry-${n}`), [OTHER]: inviteToken(`join-${n}`), [NO_TOKEN]: null});
         const ownerToken = await fixtures.accessToken(request, OWNER);
 
@@ -341,6 +351,10 @@ test('I5 — transport pending/reprise, cible rejointe et aucun droit privé', a
         const successFinal = await fixtures.waitForEventDispatched(successEvent, 60_000);
         expect(completedIds(successFinal)).toEqual([targetRow.id]);
         expect(fixtures.invitationRows(successApero.aperoId)).toHaveLength(1);
+        expect(fixtures.invitationEventIds(successApero.aperoId)).toHaveLength(1);
+        const successRecords = fixtures.recordsForEvent(await fixtures.readSinkRecords(), successEvent);
+        expect(successRecords.length).toBeGreaterThanOrEqual(1);
+        expect(successRecords.every((record) => record.token === inviteToken(`retry-${n}`))).toBe(true);
 
         const joinApero = fixtures.setupInvitationApero({label: `E2E join ${n}`, owner: OWNER});
         aperos.push(joinApero.aperoId);
@@ -356,6 +370,11 @@ test('I5 — transport pending/reprise, cible rejointe et aucun droit privé', a
         const joinFinal = await fixtures.waitForEventDispatched(joinEvent, 60_000);
         expect(rejectedReasons(joinFinal)[String(otherId)]).toBe('already_joined');
         expect(completedIds(joinFinal)).toEqual([]);
+        const joinRecords = fixtures.recordsForEvent(await fixtures.readSinkRecords(), joinEvent);
+        expect(joinRecords.every((record) => record.token === inviteToken(`join-${n}`))).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const stableJoinRecords = fixtures.recordsForEvent(await fixtures.readSinkRecords(), joinEvent);
+        expect(stableJoinRecords.length).toBe(joinRecords.length);
         expect(fixtures.invitationRows(joinApero.aperoId)).toHaveLength(1);
 
         const noTokenApero = fixtures.setupInvitationApero({label: `E2E no token ${n}`, owner: OWNER});
@@ -369,8 +388,7 @@ test('I5 — transport pending/reprise, cible rejointe et aucun droit privé', a
 
         expect(fixtures.invitationAccess(successApero.aperoId, target)).toEqual({squadMember: false, participant: null});
     } finally {
-        fixtures.restoreUsers(snapshot);
-        fixtures.cleanupInvitationFixtures(aperos, users);
+        await cleanupAll(aperos, users, snapshot);
     }
 });
 
@@ -389,13 +407,9 @@ test('I6 — clavier, réseau, bascule de créneau et expiration dans la modale'
         const created = fixtures.createInvitationUsers(users);
         const long = fixtures.setupInvitationApero({label: longLabel, owner: OWNER});
         aperos.push(long.aperoId);
-        const crossing = fixtures.setupInvitationApero({
-            label: crossingLabel, owner: OWNER, startedOffsetSeconds: 2 * 3600 - 12,
-        });
+        const crossing = fixtures.setupInvitationApero({label: crossingLabel, owner: OWNER});
         aperos.push(crossing.aperoId);
-        const expiry = fixtures.setupInvitationApero({
-            label: expiryLabel, owner: OWNER, startedOffsetSeconds: 4 * 3600 - 12,
-        });
+        const expiry = fixtures.setupInvitationApero({label: expiryLabel, owner: OWNER});
         aperos.push(expiry.aperoId);
         const ownerToken = await fixtures.accessToken(request, OWNER);
 
@@ -420,7 +434,7 @@ test('I6 — clavier, réseau, bascule de créneau et expiration dans la modale'
         const online = await openInvitationModal(page, longLabel);
         await page.context().setOffline(true);
         await online.dialog.getByLabel('Rechercher un pseudo').fill(otherTarget);
-        await expect(online.dialog.getByRole('alert')).toContainText('Recherche indisponible', {timeout: 15_000});
+        await expect(online.dialog.getByRole('alert')).toContainText('Réseau indisponible', {timeout: 15_000});
         await page.context().setOffline(false);
         await online.dialog.getByLabel('Rechercher un pseudo').fill(target);
         const onlineRow = online.dialog.locator('div').filter({hasText: target}).last();
@@ -429,23 +443,41 @@ test('I6 — clavier, réseau, bascule de créneau et expiration dans la modale'
         await expect(online.dialog.getByText('Invitation enregistrée')).toBeVisible({timeout: 15_000});
         await online.dialog.getByRole('button', {name: 'Fermer'}).click();
 
+        // Armer le créneau seulement après les parcours froids précédents.
+        fixtures.updateInvitationApero(crossing.aperoId, {startedOffsetSeconds: 2 * 3600 - 20});
+        const crossingCandidates = await request.get(`${requestPath(crossing.aperoId)}/candidates`, {
+            headers: {Authorization: `Bearer ${ownerToken}`}, params: {q: target},
+        });
+        expect(crossingCandidates.status()).toBe(200);
+        const crossingPayload = await crossingCandidates.json() as {
+            window_index: number; window_ends_at: string;
+        };
+        expect(crossingPayload.window_index).toBe(0);
+        expect(Date.parse(crossingPayload.window_ends_at) - Date.now()).toBeGreaterThan(8_000);
         expect((await postInvitation(request, ownerToken, crossing.aperoId, created[0].id)).status()).toBe(201);
         const crossingModal = await openInvitationModal(page, crossingLabel);
         await crossingModal.dialog.getByLabel('Rechercher un pseudo').fill(target);
         const crossingRow = crossingModal.dialog.locator('div').filter({hasText: target}).last();
         await expect(crossingRow.getByRole('button', {name: /Déjà invité/})).toBeDisabled({timeout: 15_000});
-        await expect(crossingRow.getByRole('button', {name: 'Inviter'})).toBeEnabled({timeout: 20_000});
+        await expect(crossingRow.getByRole('button', {name: 'Inviter'})).toBeEnabled({timeout: 25_000});
         await crossingRow.getByRole('button', {name: 'Inviter'}).click();
         await expect(crossingModal.dialog.getByText('Invitation enregistrée')).toBeVisible({timeout: 15_000});
         expect(fixtures.invitationRows(crossing.aperoId)).toHaveLength(2);
         await crossingModal.dialog.getByRole('button', {name: 'Fermer'}).click();
 
+        fixtures.updateInvitationApero(expiry.aperoId, {startedOffsetSeconds: 4 * 3600 - 20});
+        const expiryCandidates = await request.get(`${requestPath(expiry.aperoId)}/candidates`, {
+            headers: {Authorization: `Bearer ${ownerToken}`}, params: {q: target},
+        });
+        expect(expiryCandidates.status()).toBe(200);
+        const expiryPayload = await expiryCandidates.json() as {apero_expires_at: string};
+        expect(Date.parse(expiryPayload.apero_expires_at) - Date.now()).toBeGreaterThan(8_000);
         const expiryModal = await openInvitationModal(page, expiryLabel);
         await expiryModal.dialog.getByLabel('Rechercher un pseudo').fill(target);
-        await expect(expiryModal.dialog.getByText('Cet apéro est terminé.')).toBeVisible({timeout: 20_000});
+        await expect(expiryModal.dialog.getByText('Cet apéro est terminé.')).toBeVisible({timeout: 25_000});
         await expect(expiryModal.dialog.getByRole('button', {name: 'Inviter'})).toHaveCount(0);
     } finally {
         await page.context().setOffline(false);
-        fixtures.cleanupInvitationFixtures(aperos, users);
+        await cleanupAll(aperos, users);
     }
 });

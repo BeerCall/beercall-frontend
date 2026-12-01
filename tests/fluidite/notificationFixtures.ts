@@ -611,6 +611,9 @@ export function updateInvitationApero(aperoId: number, options: {
         assignments.push(options.startedOffsetSeconds === null
             ? "fields['started_at'] = None"
             : `fields['started_at'] = now - timedelta(seconds=${options.startedOffsetSeconds})`);
+        assignments.push(options.startedOffsetSeconds === null
+            ? "fields['ended_at'] = None"
+            : `fields['ended_at'] = now - timedelta(seconds=${options.startedOffsetSeconds}) + timedelta(hours=4)`);
     }
     if (options.scheduledOffsetSeconds !== undefined) {
         assignments.push(options.scheduledOffsetSeconds === null
@@ -745,6 +748,117 @@ try:
     db.commit()
 finally:
     db.close()
+`);
+}
+
+export interface InvitationUserState {
+    id: number;
+    username: string;
+    push_token: string | null;
+    capsules: number | null;
+    consecutive_joins: number | null;
+    consecutive_declines: number | null;
+    consecutive_piscine: number | null;
+    ia_fraud_count: number | null;
+    last_latitude: number | null;
+    last_longitude: number | null;
+    last_location_at: string | null;
+    badges: number[];
+    skins: number[];
+}
+
+export function snapshotInvitationUsers(usernames: string[]): InvitationUserState[] {
+    return backendJson(`
+import json
+from db.database import SessionLocal
+from models.user import User
+names = json.loads(${pyJson(usernames)})
+db = SessionLocal()
+try:
+    rows = db.query(User).filter(User.username.in_(names)).order_by(User.id).all()
+    print(json.dumps([{
+        'id': user.id, 'username': user.username, 'push_token': user.push_token,
+        'capsules': user.capsules, 'consecutive_joins': user.consecutive_joins,
+        'consecutive_declines': user.consecutive_declines,
+        'consecutive_piscine': user.consecutive_piscine,
+        'ia_fraud_count': user.ia_fraud_count,
+        'last_latitude': user.last_latitude, 'last_longitude': user.last_longitude,
+        'last_location_at': user.last_location_at.isoformat() if user.last_location_at else None,
+        'badges': sorted(badge.id for badge in user.badges),
+        'skins': sorted(skin.id for skin in user.skins),
+    } for user in rows]))
+finally:
+    db.close()
+`) as InvitationUserState[];
+}
+
+export function restoreInvitationUsers(states: InvitationUserState[]): void {
+    if (states.length === 0) return;
+    boundedPython(`
+import json
+from datetime import datetime
+from db.database import SessionLocal
+from models.gamification import Badge, Skin
+from models.user import User
+states = json.loads(${pyJson(states)})
+db = SessionLocal()
+try:
+    for state in states:
+        user = db.get(User, state['id'])
+        if user is None or user.username != state['username']:
+            continue
+        user.push_token = state['push_token']
+        user.capsules = state['capsules']
+        user.consecutive_joins = state['consecutive_joins']
+        user.consecutive_declines = state['consecutive_declines']
+        user.consecutive_piscine = state['consecutive_piscine']
+        user.ia_fraud_count = state['ia_fraud_count']
+        user.last_latitude = state['last_latitude']
+        user.last_longitude = state['last_longitude']
+        user.last_location_at = (datetime.fromisoformat(state['last_location_at'])
+                                 if state['last_location_at'] else None)
+        user.badges = db.query(Badge).filter(Badge.id.in_(state['badges'])).all() if state['badges'] else []
+        user.skins = db.query(Skin).filter(Skin.id.in_(state['skins'])).all() if state['skins'] else []
+    db.commit()
+finally:
+    db.close()
+`);
+}
+
+export function invitationUploadPaths(aperoIds: number[]): string[] {
+    if (aperoIds.length === 0) return [];
+    return backendJson(`
+import json
+from db.database import SessionLocal
+from models.apero import Apero, AperoParticipant
+ids = json.loads(${pyJson(aperoIds)})
+db = SessionLocal()
+try:
+    paths = set()
+    for apero in db.query(Apero).filter(Apero.id.in_(ids)).all():
+        if apero.photo_path:
+            paths.add(apero.photo_path)
+    for participant in db.query(AperoParticipant).filter(AperoParticipant.apero_id.in_(ids)).all():
+        if participant.photo_path:
+            paths.add(participant.photo_path)
+    print(json.dumps(sorted(paths)))
+finally:
+    db.close()
+`) as string[];
+}
+
+export function removeInvitationUploads(paths: string[]): void {
+    if (paths.length === 0) return;
+    boundedPython(`
+import json, os
+paths = json.loads(${pyJson(paths)})
+for relative in paths:
+    if not isinstance(relative, str) or not relative.startswith('uploads/') or '..' in relative:
+        continue
+    try:
+        os.remove('/app/' + relative)
+    except FileNotFoundError:
+        pass
 `);
 }
 
