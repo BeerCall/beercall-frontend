@@ -62,14 +62,25 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
         setRawQuery('');
         setQuery('');
         setFeedback(null);
-        openerRef.current?.focus?.();
         onClose();
     }, [onClose]);
 
     useEffect(() => {
         if (!isOpen) return;
+        // Capture unique à l'ouverture : un re-rendu du parent (onClose recréé)
+        // ne doit ni recapturer l'input interne ni voler le focus.
         openerRef.current = document.activeElement as HTMLElement | null;
         const timer = window.setTimeout(() => inputRef.current?.focus(), 50);
+        return () => {
+            window.clearTimeout(timer);
+            const opener = openerRef.current;
+            openerRef.current = null;
+            if (opener?.isConnected) opener.focus();
+        };
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) return;
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 event.preventDefault();
@@ -90,25 +101,24 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId}:
             }
             const first = focusables[0];
             const last = focusables[focusables.length - 1];
-            const active = document.activeElement;
-            if (!panel.contains(active)) {
+            const active = document.activeElement as HTMLElement | null;
+            const activeIndex = active ? focusables.indexOf(active) : -1;
+            if (activeIndex === -1) {
+                // Élément retiré ou désactivé pendant un fetch : rester dans la modale.
                 event.preventDefault();
                 (event.shiftKey ? last : first).focus();
                 return;
             }
-            if (event.shiftKey && active === first) {
+            if (event.shiftKey && activeIndex === 0) {
                 event.preventDefault();
                 last.focus();
-            } else if (!event.shiftKey && active === last) {
+            } else if (!event.shiftKey && activeIndex === focusables.length - 1) {
                 event.preventDefault();
                 first.focus();
             }
         };
         document.addEventListener('keydown', onKeyDown);
-        return () => {
-            window.clearTimeout(timer);
-            document.removeEventListener('keydown', onKeyDown);
-        };
+        return () => document.removeEventListener('keydown', onKeyDown);
     }, [isOpen, close]);
 
     useEffect(() => {

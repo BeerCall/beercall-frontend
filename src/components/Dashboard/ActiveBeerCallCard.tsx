@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import { MapPin, Users, MessageCircle, Camera, Waves, UserPlus } from 'lucide-react';
 import type { BeerCall } from '../../types/dashboard';
 import { ScrollingLabel } from './ScrollingLabel';
@@ -24,6 +24,7 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
     timeAgo
 }) => {
     const [inviteOpen, setInviteOpen] = useState(false);
+    const closeInvite = useCallback(() => setInviteOpen(false), []);
     const participation = call.user_status === 'joined' ? {
         label: 'REJOINT', frame: 'bg-gradient-to-br from-blue-50 to-white border border-blue-100 shadow-[0_8px_20px_rgb(59,130,246,0.15)]',
         badge: 'bg-blue-100 text-blue-800', dot: 'bg-blue-600', icon: 'text-blue-500',
@@ -119,7 +120,7 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
         </div>
         <InviteAperoModal
             isOpen={inviteOpen}
-            onClose={() => setInviteOpen(false)}
+            onClose={closeInvite}
             squadId={squadId}
             beerCallId={call.id}
         />

@@ -58,10 +58,13 @@ export function useInvitationCandidates(
         }
         let cancelled = false;
         let timer: number | undefined;
+        // Ancrage unique à la réception : l'heure serveur avance ensuite avec le
+        // temps client écoulé, même si le cache a été rempli plusieurs secondes avant.
+        const anchorServer = Date.parse(data.server_now);
+        const anchorClient = result.dataUpdatedAt > 0 ? result.dataUpdatedAt : Date.now();
         const evaluate = () => {
             if (cancelled) return;
-            const serverOffset = Date.parse(data.server_now) - Date.now();
-            const serverNow = Date.now() + serverOffset;
+            const serverNow = anchorServer + (Date.now() - anchorClient);
             const aperoExpire = Date.parse(data.apero_expires_at);
             const windowEnd = Date.parse(data.window_ends_at);
             const isExpired = serverNow >= aperoExpire;
@@ -93,7 +96,7 @@ export function useInvitationCandidates(
             cancelled = true;
             if (timer !== undefined) window.clearTimeout(timer);
         };
-    }, [ready, result.data, refetch]);
+    }, [ready, result.data, result.dataUpdatedAt, refetch]);
 
     return {...result, expired, windowEnded};
 }
