@@ -383,9 +383,10 @@ test('Mini-jeux : les 9 capteurs envoient l’action attendue et la transition p
             return response.json();
         };
 
+        await page.goto('/squad/2');
+        await expect(page.locator('[data-bottom-nav]')).toBeVisible({timeout: 30_000});
+
         for (const gameId of GAMES) {
-            await page.goto('/squad/2');
-            await expect(page.locator('[data-bottom-nav]')).toBeVisible({timeout: 30_000});
             await openActiveWorlds(page, name);
 
             const start = page.getByRole('button', {name: 'Démarrer la partie'});
