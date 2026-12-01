@@ -233,7 +233,9 @@ test('I3 — deux créneaux du même couple, expiration, démarrage réel et rep
         const scheduled = await scheduledResponse.json() as {id: number};
         aperos.push(scheduled.id);
         expect(fixtures.invitationRows(scheduled.id)).toHaveLength(0);
-        expect((await postInvitation(request, ownerToken, scheduled.id, created[0].id)).status()).toBe(409);
+        // NF-02 : l'expéditeur doit être JOINED ; le créateur d'un programmé ne
+        // l'est qu'au démarrage réel, donc la permission (403) précède la fenêtre.
+        expect((await postInvitation(request, ownerToken, scheduled.id, created[0].id)).status()).toBe(403);
         const started = await startScheduled(request, ownerToken, scheduled.id);
         expect(started.status()).toBe(200);
         expect(fixtures.invitationRows(scheduled.id)).toHaveLength(0);
