@@ -44,7 +44,7 @@ export default function WorldExcuseBubble({excuse, username, reactions, onReact,
 
     return (
         <div data-world-excuse
-             className="pointer-events-auto relative w-max max-w-[240px] rounded-[1.15rem] border border-cyan-100 bg-white px-3.5 pb-2 pt-2.5 text-center shadow-[0_10px_28px_rgba(6,182,212,0.28),0_2px_6px_rgba(15,23,42,0.12)]">
+             className={`pointer-events-auto relative w-max max-w-[240px] rounded-[1.15rem] border border-cyan-100 bg-white px-3.5 pb-2 pt-2.5 text-center shadow-[0_10px_28px_rgba(6,182,212,0.28),0_2px_6px_rgba(15,23,42,0.12)] ${pickerOpen ? 'min-w-[240px]' : ''}`}>
             <LongPressTarget disabled={disabled || !onReact} onLongPress={() => setPickerOpen(true)}>
                 <p className="break-words text-[11px] font-bold leading-snug text-cyan-700">
                     {text}
@@ -72,6 +72,7 @@ export default function WorldExcuseBubble({excuse, username, reactions, onReact,
                         label={label}
                         onSelect={selectReaction}
                         onClose={closePicker}
+                        mine={mine}
                         disabled={disabled || !onReact}
                     />
                 </div>

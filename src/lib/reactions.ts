@@ -11,7 +11,6 @@ export const REACTION_IDS: readonly ReactionId[] = [
     'gorge_seche',
     'pschitt',
     'faux_col',
-    'cul_sec',
     'moustache',
 ];
 
@@ -21,12 +20,12 @@ export const REACTION_LABELS: Record<ReactionId, string> = {
     gorge_seche: 'Gorge Sèche',
     pschitt: 'Pschitt !',
     faux_col: 'Faux-Col',
-    cul_sec: 'Cul-Sec',
     moustache: 'Moustache',
 };
 
 /** Anciens compteurs locaux : affichage/nettoyage seulement, jamais ajoutés. */
 export const LEGACY_REACTION_IDS: readonly LegacyReactionId[] = [
+    'cul_sec',
     'cheers',
     'laugh',
     'heart',
@@ -36,6 +35,7 @@ export const LEGACY_REACTION_IDS: readonly LegacyReactionId[] = [
 ];
 
 export const LEGACY_REACTION_LABELS: Record<LegacyReactionId, string> = {
+    cul_sec: 'Cul-Sec (ancien)',
     cheers: 'Trinquer (ancien)',
     laugh: 'Rire (ancien)',
     heart: 'Cœur (ancien)',
@@ -56,7 +56,7 @@ export function isStoredReactionId(value: unknown): value is StoredReactionId {
     return isReactionId(value) || isLegacyReactionId(value);
 }
 
-/** Compte les réactions valides (7 nouvelles + héritage lisible) sans les confondre. */
+/** Compte les réactions valides (6 nouvelles + héritage lisible) sans les confondre. */
 export function countReactions(
     reactions: Record<string, string> | null | undefined,
 ): Partial<Record<StoredReactionId, number>> {

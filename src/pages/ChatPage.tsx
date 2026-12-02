@@ -79,7 +79,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
             </div>
 
             {/* Bulle */}
-            <div className={`max-w-[70%] min-w-0 flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+            <div className={`max-w-[70%] min-w-0 flex flex-col ${isOwn ? 'items-end' : 'items-start'} ${pickerOpen ? 'w-[240px] max-w-[240px]' : ''}`}>
                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-0.5 px-1">
                     {isOwn ? 'Toi' : (message.username || 'Squad')}
                 </span>
@@ -114,6 +114,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
                             label={label}
                             onSelect={selectReaction}
                             onClose={closePicker}
+                            mine={mine}
                             disabled={!canReact || reacting}
                         />
                     </div>
