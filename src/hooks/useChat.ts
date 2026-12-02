@@ -92,11 +92,13 @@ export function useChat(squadId: string | undefined, beerCallId?: string | undef
             const target = beerCallId
                 ? beerCallChatRef(squadId, beerCallId)
                 : squadChatRef(squadId);
-            await push(target, {
+            const message: Record<string, unknown> = {
                 ...payload,
-                beerCallId: beerCallId || payload.beerCallId,
                 timestamp: Date.now(),
-            });
+            };
+            const linkedBeerCallId = beerCallId || payload.beerCallId;
+            if (linkedBeerCallId) message.beerCallId = linkedBeerCallId;
+            await push(target, message);
             return true;
         } catch (e) {
             console.error('❌ Échec envoi message:', e);
