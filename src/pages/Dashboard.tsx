@@ -39,8 +39,6 @@ export default function Dashboard() {
         ?? null;
     const { navigate, setIsWorldsModalOpen } = dashboard;
     const [worldsInitialTab, setWorldsInitialTab] = useState<'bar' | 'piscine' | 'dodo'>('bar');
-
-    const [worldsInitialTab, setWorldsInitialTab] = useState<'bar' | 'piscine' | 'dodo'>('bar');
     const squadDetails = dashboard.squadDetails;
 
     // Deeplink de notification de réaction (excuse Piscine) : n'ouvre que si
