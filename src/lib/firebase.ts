@@ -57,18 +57,17 @@ const safeSegment = (value: string): string => {
     return value;
 };
 
-// 🍻 Réaction personnelle sous un message du chat (une clé par utilisateur).
-// Chemin squad : squads/{squadId}/messages/{messageId}/reactions/{userId}
-// Chemin apéro : squads/{squadId}/beer-calls/{beerCallId}/messages/{messageId}/reactions/{userId}
-export const messageReactionRef = (
+// Ouvre la référence du message lui-même : la transaction de réaction relit
+// le message autoritaire et abandonne s'il a été supprimé, au lieu de recréer
+// un chemin `reactions` orphelin.
+export const chatMessageRef = (
     squadId: string,
     messageId: string,
-    userId: string,
     beerCallId?: string,
 ) => {
     if (!db) throw new Error('Le chat est indisponible : Firebase n’est pas configuré.');
     const base = beerCallId
         ? `squads/${safeSegment(squadId)}/beer-calls/${safeSegment(beerCallId)}/messages`
         : `squads/${safeSegment(squadId)}/messages`;
-    return ref(db, `${base}/${safeSegment(messageId)}/reactions/${safeSegment(userId)}`);
+    return ref(db, `${base}/${safeSegment(messageId)}`);
 };

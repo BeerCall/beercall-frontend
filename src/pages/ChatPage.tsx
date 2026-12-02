@@ -24,12 +24,13 @@ const formatTime = (ts: number) => {
 };
 
 // 💬 Une seule bulle de message
-function MessageBubble({message, isOwn, currentUserId, canReact, onReact}: {
+function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onReact}: {
     message: ChatMessage;
     isOwn: boolean;
     currentUserId?: string | number | null;
     canReact: boolean;
-    onReact: (messageId: string, reaction: ReactionId | null) => void;
+    reacting: boolean;
+    onReact: (messageId: string, reaction: ReactionId) => void;
 }) {
     const ref = useRef(null);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -55,7 +56,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, onReact}: {
         triggerRef.current?.focus();
     };
     const selectReaction = (reaction: ReactionId) => {
-        onReact(message.id, reaction === mine ? null : reaction);
+        onReact(message.id, reaction);
         closePicker();
     };
 
@@ -81,7 +82,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, onReact}: {
                     {isOwn ? 'Toi' : (message.username || 'Squad')}
                 </span>
                 <LongPressTarget
-                    disabled={!canReact}
+                    disabled={!canReact || reacting}
                     onLongPress={() => setPickerOpen(true)}
                     className={`px-4 py-2.5 rounded-2xl text-sm shadow-sm leading-snug ${
                         isOwn
@@ -99,7 +100,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, onReact}: {
                         label={label}
                         onSelect={selectReaction}
                         onOpenPicker={() => setPickerOpen(true)}
-                        disabled={!canReact}
+                        disabled={!canReact || reacting}
                         pickerOpen={pickerOpen}
                         triggerRef={triggerRef}
                     />
@@ -128,7 +129,7 @@ export default function ChatPage() {
     const {data: squad} = useSquadDetails(currentSquadId);
     const {data: profile} = useProfile(); // profil du user courant
     const {messages, sendMessage, loading, error} = useChat(currentSquadId, beerCallId);
-    const {setReaction, available: canReact} = useMessageReactions({
+    const {setReaction, isPending, available: canReact} = useMessageReactions({
         squadId: currentSquadId,
         beerCallId,
         currentUserId: profile?.id,
@@ -241,6 +242,7 @@ export default function ChatPage() {
                                     isOwn={String(msg.userId) === String(currentUserId)}
                                     currentUserId={currentUserId}
                                     canReact={canReact}
+                                    reacting={isPending(msg.id)}
                                     onReact={(messageId, reaction) => {
                                         void setReaction(messageId, reaction);
                                     }}
