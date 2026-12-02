@@ -19,6 +19,22 @@ const NOTIFY_ATTEMPT_TIMEOUT_MS = 4_000;
 const NOTIFY_TOTAL_BUDGET_MS = 12_000;
 const NOTIFY_DELAYS_MS = [800, 1_600];
 
+/**
+ * Transactions réellement en cours, partagées par tous les montages du hook :
+ * une clé `uid|squad|apéro|message` ne peut pas lancer un second toggle tant
+ * que la promesse Firebase n'est pas réglée, même après navigation/remontage.
+ */
+const inflightTransactions = new Map<string, Promise<boolean>>();
+const inflightListeners = new Set<() => void>();
+
+function notifyInflight() {
+    for (const listener of inflightListeners) listener();
+}
+
+function transactionKey(scopeKey: string, messageId: string): string {
+    return `${scopeKey}|${messageId}`;
+}
+
 const sleepCancellable = (ms: number, isCurrent: () => boolean): Promise<void> => (
     new Promise((resolve) => {
         const started = Date.now();
@@ -33,10 +49,40 @@ const sleepCancellable = (ms: number, isCurrent: () => boolean): Promise<void> =
     })
 );
 
+const postWithBudget = async (
+    path: string,
+    reaction: string,
+    timeoutMs: number,
+    controllers: Set<AbortController>,
+): Promise<void> => {
+    const controller = new AbortController();
+    controllers.add(controller);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const post = api.post(path, {reaction_id: reaction}, {
+        timeout: timeoutMs,
+        signal: controller.signal,
+    });
+    // La course peut se terminer avant la promesse : on observe son rejet.
+    void post.catch(() => undefined);
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error('notify-timeout'));
+        }, timeoutMs);
+    });
+    try {
+        await Promise.race([post, timeout]);
+    } finally {
+        if (timer !== null) clearTimeout(timer);
+        controllers.delete(controller);
+    }
+};
+
 /**
- * POST de notification borné (timeout par tentative + budget total + annulation
- * au changement d'identité/démontage). Un échec ne remet jamais en cause la
- * réaction déjà commitée et le toggle n'est jamais rejoué.
+ * POST de notification borné : budget total dur, tentative plafonnée au restant,
+ * abort réel de la requête HTTP et jamais de rejeu du toggle. Le refresh de
+ * l'intercepteur peut continuer, mais le replay hérite du signal annulé et
+ * n'émet aucune requête supplémentaire.
  */
 async function notifyReaction(
     path: string,
@@ -46,26 +92,21 @@ async function notifyReaction(
 ): Promise<void> {
     const deadline = Date.now() + NOTIFY_TOTAL_BUDGET_MS;
     for (let attempt = 0; attempt < NOTIFY_DELAYS_MS.length + 1; attempt += 1) {
-        if (!isCurrent() || Date.now() >= deadline) return;
-        const controller = new AbortController();
-        controllers.add(controller);
-        const timer = setTimeout(() => controller.abort(), NOTIFY_ATTEMPT_TIMEOUT_MS);
+        if (!isCurrent()) return;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return;
+        const attemptBudget = Math.min(NOTIFY_ATTEMPT_TIMEOUT_MS, remaining);
         try {
-            await api.post(path, {reaction_id: reaction}, {
-                timeout: NOTIFY_ATTEMPT_TIMEOUT_MS,
-                signal: controller.signal,
-            });
+            await postWithBudget(path, reaction, attemptBudget, controllers);
             return;
         } catch (error) {
             const status = (error as {response?: {status?: number}})?.response?.status;
             if (status && status >= 400 && status < 500) return;
-        } finally {
-            clearTimeout(timer);
-            controllers.delete(controller);
         }
-        if (attempt < NOTIFY_DELAYS_MS.length) {
-            await sleepCancellable(NOTIFY_DELAYS_MS[attempt], isCurrent);
-        }
+        if (!isCurrent()) return;
+        const remainingAfter = deadline - Date.now();
+        const delay = Math.min(NOTIFY_DELAYS_MS[attempt] ?? 0, Math.max(0, remainingAfter));
+        if (delay > 0) await sleepCancellable(delay, isCurrent);
     }
 }
 

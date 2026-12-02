@@ -50,6 +50,8 @@ interface SelectWorldModalProps {
     preparationBeerCallId?: string | null;
     /** Ouvre le profil de l'avatar touché (Bar, Piscine ou Dodo). */
     onSelectUser?: (userId: string) => void;
+    /** Onglet initial (deeplink de notification). */
+    initialTab?: WorldTab;
 }
 
 export default function SelectWorldModal({
@@ -60,9 +62,10 @@ export default function SelectWorldModal({
     isActiveApero,
     preparationBeerCallId = null,
     onSelectUser,
+    initialTab,
 }: SelectWorldModalProps) {
     const dashboardActive = useDashboardActive();
-    const [activeTab, setActiveTab] = useState<WorldTab>('bar');
+    const [activeTab, setActiveTab] = useState<WorldTab>(initialTab ?? 'bar');
     const [hasViewportData, setHasViewportData] = useState(false);
     const firstOpenBegan = useRef(false);
     const sheetRef = useRef<HTMLDivElement>(null);
