@@ -29,6 +29,16 @@ let generation = 0;
 let inflight: {uid: string; generation: number; promise: Promise<boolean>} | null = null;
 let authWired = false;
 
+// Les mutations Auth (signIn/signOut) sont sérialisées. Le bridge réseau reste
+// hors de cette chaîne : un bridge lent ne bloque pas un logout.
+let authMutationChain: Promise<unknown> = Promise.resolve();
+
+function enqueueAuthMutation<T>(task: () => Promise<T>): Promise<T> {
+    const run = authMutationChain.then(task, task);
+    authMutationChain = run.then(() => undefined, () => undefined);
+    return run;
+}
+
 function emit(next: FirebaseSessionSnapshot) {
     snapshot = next;
     for (const listener of listeners) listener();
@@ -48,8 +58,15 @@ function wireAuthState() {
     authWired = true;
     onAuthStateChanged(auth, (user) => {
         if (!user) {
-            if (snapshot.status === 'ready') {
-                emit({status: 'idle', uid: null, validUntilMs: null, error: null});
+            // Un listener null pendant loading ne doit jamais laisser un faux
+            // état prêt ; l'ensure en cours republiera ready s'il aboutit.
+            if (snapshot.status === 'ready' || snapshot.status === 'loading') {
+                emit({
+                    status: auth ? 'idle' : 'disabled',
+                    uid: null,
+                    validUntilMs: null,
+                    error: null,
+                });
             }
             return;
         }
@@ -77,12 +94,12 @@ export async function resetFirebaseSession(): Promise<void> {
             // Le client peut déjà être hors ligne.
         }
     }
-    if (auth?.currentUser) {
-        try {
-            await signOut(auth);
-        } catch {
-            // Une session déjà fermée ne doit pas bloquer le logout SQL.
-        }
+    try {
+        await enqueueAuthMutation(async () => {
+            if (auth?.currentUser) await signOut(auth);
+        });
+    } catch {
+        // Une session déjà fermée ne doit pas bloquer le logout SQL.
     }
 }
 
@@ -115,6 +132,8 @@ export async function ensureFirebaseSession(
         return false;
     }
 
+    const authClient = auth;
+    const dbClient = db;
     const uid = String(profileId);
     if (!/^\d+$/.test(uid)) {
         emit({status: 'error', uid: null, validUntilMs: null, error: 'Identité SQL invalide.'});
@@ -127,7 +146,7 @@ export async function ensureFirebaseSession(
         inflight = null;
     }
 
-    if (!options.force && snapshot.status === 'ready' && snapshot.uid === uid && auth.currentUser?.uid === uid) {
+    if (!options.force && snapshot.status === 'ready' && snapshot.uid === uid && authClient.currentUser?.uid === uid) {
         return true;
     }
 
@@ -139,32 +158,49 @@ export async function ensureFirebaseSession(
         }
 
         try {
-            if (auth.currentUser && auth.currentUser.uid !== uid) {
-                await signOut(auth);
-            }
-            goOnline(db);
+            goOnline(dbClient);
             const response = await api.post<FirebaseTokenPayload>('/auth/firebase-token');
             if (myGeneration !== generation) return false;
 
             const payload = response.data;
             if (!payload?.custom_token || String(payload.uid) !== uid
-                || typeof payload.valid_until_ms !== 'number') {
-                throw new Error('Réponse Firebase identity invalide.');
+                || typeof payload.valid_until_ms !== 'number'
+                || !Number.isFinite(payload.valid_until_ms)
+                || payload.valid_until_ms <= Date.now()) {
+                throw new Error('Réponse Firebase identity invalide ou lease expirée.');
             }
 
-            if (!auth.currentUser || auth.currentUser.uid !== uid) {
-                const credential = await signInWithCustomToken(auth, payload.custom_token);
-                if (myGeneration !== generation) {
-                    if (auth.currentUser?.uid === credential.user.uid) await signOut(auth);
-                    return false;
+            const authReady = await enqueueAuthMutation(async (): Promise<boolean> => {
+                if (myGeneration !== generation) return false;
+
+                if (authClient.currentUser && authClient.currentUser.uid !== uid) {
+                    await signOut(authClient);
+                    if (myGeneration !== generation) return false;
                 }
-                if (credential.user.uid !== uid) {
-                    await signOut(auth);
-                    throw new Error('UID Firebase incohérent.');
+
+                if (!authClient.currentUser || authClient.currentUser.uid !== uid) {
+                    const credential = await signInWithCustomToken(authClient, payload.custom_token);
+                    if (myGeneration !== generation) {
+                        // Ne jamais déconnecter une session d'une génération
+                        // plus récente ; reset/ensure suivants nettoient.
+                        return false;
+                    }
+                    if (credential.user.uid !== uid) {
+                        await signOut(authClient);
+                        return false;
+                    }
                 }
+
+                return authClient.currentUser?.uid === uid;
+            });
+
+            if (!authReady || myGeneration !== generation || authClient.currentUser?.uid !== uid) {
+                return false;
+            }
+            if (payload.valid_until_ms <= Date.now()) {
+                throw new Error('Lease expirée avant publication.');
             }
 
-            if (myGeneration !== generation) return false;
             emit({
                 status: 'ready',
                 uid,
