@@ -2,6 +2,7 @@ import {initializeApp} from 'firebase/app';
 import {connectAuthEmulator, initializeAuth, inMemoryPersistence, type Auth} from 'firebase/auth';
 import {getDatabase, ref} from 'firebase/database';
 import {getMessaging, isSupported} from 'firebase/messaging';
+import {connectLocalDatabaseTls} from './firebaseLocalTransport';
 
 export const LOCAL_FIREBASE_PROJECT_ID = 'demo-beercall-local';
 const LOCAL_AUTH_PORT = '9099';
@@ -90,9 +91,21 @@ export const messaging = !emulatorsRequested && app && firebaseConfig.messagingS
 
 // RTDB local : URL HTTPS dédiée derrière Nginx (wss). On n'utilise surtout pas
 // connectDatabaseEmulator, qui force `ws://` et casse la PWA HTTPS.
-export const db = app && firebaseConfig.databaseURL && typeof window !== 'undefined'
-    ? getDatabase(app, firebaseConfig.databaseURL)
-    : null;
+export const db = (() => {
+    if (!app || !firebaseConfig.databaseURL || typeof window === 'undefined') return null;
+    try {
+        const database = getDatabase(app, firebaseConfig.databaseURL);
+        if (emulatorsRequested) {
+            if (!databaseUrl || firebaseConfigError) return null;
+            connectLocalDatabaseTls(database, databaseUrl);
+        }
+        return database;
+    } catch {
+        // A changed SDK or local configuration must not break REST or silently
+        // fall back to Firebase production.
+        return null;
+    }
+})();
 
 // Référence de la collection de messages d'un squad
 // Chemin : squads/{squadId}/messages
