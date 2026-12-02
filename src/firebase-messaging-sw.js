@@ -26,6 +26,30 @@ self.addEventListener('message', (event) => {
     }
 });
 
+// Ouverture ciblée des notifications de réaction (les autres types gardent
+// leur comportement actuel : aucun handler précédent n'existait).
+self.addEventListener('notificationclick', (event) => {
+    const data = (event.notification && event.notification.data) || {};
+    if (data.type !== 'reaction') return;
+    event.notification.close();
+    const squad = String(data.squad_id || '');
+    if (!squad) return;
+    const beerCall = String(data.beer_call_id || '');
+    const target = data.target_kind === 'chat_message' && beerCall
+        ? `/squad/${squad}/beer-call/${beerCall}/chat`
+        : `/squad/${squad}`;
+    event.waitUntil((async () => {
+        const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+        for (const client of windows) {
+            if ('navigate' in client) {
+                try { await client.navigate(target); } catch { /* ignore */ }
+            }
+            if ('focus' in client) return client.focus();
+        }
+        return self.clients.openWindow(target);
+    })());
+});
+
 // 4. Même configuration optionnelle que l'application, injectée au build.
 const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,

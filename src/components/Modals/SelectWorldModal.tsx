@@ -122,32 +122,20 @@ export default function SelectWorldModal({
             beerCallId: string;
             targetUserId: string;
             reaction: ReactionId | LegacyReactionId;
+            operationId: string;
         }) => {
             const response = await api.post<ExcuseReactionState>(
                 `/squads/${variables.squadId}/beer-calls/${variables.beerCallId}/worlds/piscine/${encodeURIComponent(variables.targetUserId)}/reaction`,
-                {reaction: variables.reaction},
+                {reaction: variables.reaction, operation_id: variables.operationId},
             );
             return response.data;
         },
-        onSuccess: (state, variables) => {
-            queryClient.setQueryData<WorldsResponse['worlds']>(
-                ['worlds', variables.squadId, variables.beerCallId],
-                (previous) => {
-                    const piscine = previous?.piscine;
-                    if (!previous || !piscine) return previous;
-                    return {
-                        ...previous,
-                        piscine: {
-                            ...piscine,
-                            participants: piscine.participants.map((participant) => (
-                                (participant.user_id ?? participant.id) === variables.targetUserId
-                                    ? {...participant, reactions: state}
-                                    : participant
-                            )),
-                        },
-                    };
-                },
-            );
+        onSuccess: (_state, variables) => {
+            // Le résultat mémorisé côté serveur n'est pas une preuve d'état frais :
+            // une autre commande a pu passer entre-temps. On relit l'autorité.
+            void queryClient.invalidateQueries({
+                queryKey: ['worlds', variables.squadId, variables.beerCallId],
+            });
         },
         onError: () => {
             toast.error('Réaction impossible', 'Ton vote n’a pas été enregistré.');
@@ -445,6 +433,7 @@ export default function SelectWorldModal({
                                     beerCallId: activeBeerCallId,
                                     targetUserId,
                                     reaction,
+                                    operationId: crypto.randomUUID(),
                                 });
                             }}
                             reactionPendingFor={reactionPendingFor}

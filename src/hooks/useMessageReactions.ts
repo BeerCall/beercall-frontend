@@ -3,6 +3,7 @@ import {runTransaction} from 'firebase/database';
 import {db, messageReactionRef} from '../lib/firebase';
 import {isReactionId} from '../lib/reactions';
 import {toast} from '../store/useToastStore';
+import {api} from '../lib/api';
 import type {LegacyReactionId, ReactionId} from '../types/reactions';
 
 interface MessageReactionsArgs {
@@ -14,6 +15,28 @@ interface MessageReactionsArgs {
 }
 
 const TRANSACTION_WARNING_MS = 12_000;
+const NOTIFY_ATTEMPTS = 3;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * POST de notification borné, séparé de la transaction RTDB : un échec ne
+ * remet jamais en cause la réaction déjà commitée, et le toggle n'est jamais
+ * rejoué. Le serveur déduplique par (réacteur, contenu).
+ */
+async function notifyReaction(path: string, reaction: string): Promise<void> {
+    for (let attempt = 0; attempt < NOTIFY_ATTEMPTS; attempt += 1) {
+        try {
+            await api.post(path, {reaction_id: reaction});
+            return;
+        } catch (error) {
+            const status = (error as {response?: {status?: number}})?.response?.status;
+            if (status && status >= 400 && status < 500) return;
+            if (attempt === NOTIFY_ATTEMPTS - 1) return;
+            await sleep(800 * (attempt + 1));
+        }
+    }
+}
 
 /**
  * Transactions réellement en cours, partagées par tous les montages du hook :
@@ -98,12 +121,24 @@ export function useMessageReactions({
 
             try {
                 const target = messageReactionRef(squadId, messageId, userId, beerCallId);
-                const result = await runTransaction(target, update);
+                let previousValue: unknown;
+                const result = await runTransaction(target, (current) => {
+                    previousValue = current;
+                    return update(current);
+                });
                 if (!result.committed) {
                     if (mountedRef.current && scopeRef.current === scopeKey) {
                         toast.error('Réaction impossible', 'Ce message n’existe plus.');
                     }
                     return false;
+                }
+                const committed = result.snapshot.val();
+                const reaction = typeof committed === 'string' ? committed : null;
+                if (reaction && reaction !== previousValue) {
+                    const base = beerCallId
+                        ? `/squads/${squadId}/beer-calls/${encodeURIComponent(beerCallId)}/messages/${encodeURIComponent(messageId)}/reaction-notify`
+                        : `/squads/${squadId}/messages/${encodeURIComponent(messageId)}/reaction-notify`;
+                    void notifyReaction(base, reaction);
                 }
                 return true;
             } catch (error) {
