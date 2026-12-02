@@ -475,9 +475,11 @@ function Crowd({
                             </Html>
                         )}
                         {labelsVisible && excuse && headHeight !== undefined && (
-                            <Html position={[0, excuseAnchorY(headHeight), 0]} center
+                            <Html position={[0, excuseAnchorY(headHeight), 0]}
                                   zIndexRange={[100, 0]} style={{pointerEvents: 'auto'}}>
-                                <div style={{transform: 'translateY(-100%)'}} className="pointer-events-none">
+                                {/* Un seul décalage : le bas de la bulle reste
+                                    ancré à la tête, même quand le picker grandit. */}
+                                <div className="pointer-events-none -translate-x-1/2 -translate-y-full">
                                     <div className="pointer-events-auto">
                                         <WorldExcuseBubble
                                             excuse={excuse}
