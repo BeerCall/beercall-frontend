@@ -63,9 +63,10 @@ self.addEventListener('notificationclick', (event) => {
     } else {
         const participantId = String(data.participant_id || '');
         if (!DIGITS.test(participantId)) return;
-        // Coordonnées minimales ; l'ouverture du monde Piscine reste à raccorder
-        // côté UI si le lot le permet (pas d'URL inventée).
-        target = `/squad/${squad}?world=piscine`;
+        const beerCall = String(data.beer_call_id || '');
+        if (!BEER_CALL.test(beerCall)) return;
+        // Coordonnées minimales ; le Dashboard ouvre la Piscine de cet apéro.
+        target = `/squad/${squad}?world=piscine&apero=${beerCall}&participant=${participantId}`;
     }
 
     event.stopImmediatePropagation();
