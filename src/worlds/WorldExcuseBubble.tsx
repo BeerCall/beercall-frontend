@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react';
-import type {ExcuseReactionState, ReactionId} from '../types/reactions';
+import type {ExcuseReactionState, LegacyReactionId, ReactionId} from '../types/reactions';
 import {LongPressTarget} from '../components/Reactions/LongPressTarget';
 import {ReactionBar} from '../components/Reactions/ReactionBar';
 import {ReactionPicker} from '../components/Reactions/ReactionPicker';
@@ -8,7 +8,7 @@ export interface WorldExcuseBubbleProps {
     excuse: string;
     username?: string | null;
     reactions?: ExcuseReactionState;
-    onReact?: (reaction: ReactionId) => void;
+    onReact?: (reaction: ReactionId | LegacyReactionId) => void;
     disabled?: boolean;
 }
 
@@ -37,6 +37,10 @@ export default function WorldExcuseBubble({excuse, username, reactions, onReact,
         onReact?.(reaction);
         closePicker();
     };
+    const clearLegacyReaction = (reaction: LegacyReactionId) => {
+        onReact?.(reaction);
+        closePicker();
+    };
 
     return (
         <div data-world-excuse
@@ -56,6 +60,7 @@ export default function WorldExcuseBubble({excuse, username, reactions, onReact,
                     label={label}
                     onSelect={selectReaction}
                     onOpenPicker={() => setPickerOpen(true)}
+                    onClearLegacy={clearLegacyReaction}
                     disabled={disabled || !onReact}
                     pickerOpen={pickerOpen}
                     triggerRef={triggerRef}

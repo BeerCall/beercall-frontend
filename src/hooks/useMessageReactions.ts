@@ -3,7 +3,7 @@ import {runTransaction} from 'firebase/database';
 import {db, messageReactionRef} from '../lib/firebase';
 import {isReactionId} from '../lib/reactions';
 import {toast} from '../store/useToastStore';
-import type {ReactionId} from '../types/reactions';
+import type {LegacyReactionId, ReactionId} from '../types/reactions';
 
 interface MessageReactionsArgs {
     squadId?: string;
@@ -77,9 +77,11 @@ export function useMessageReactions({
         };
     }, []);
 
-    const setReaction = useCallback(async (messageId: string, reaction: ReactionId): Promise<boolean> => {
+    const runUpdate = useCallback(async (
+        messageId: string,
+        update: (current: unknown) => unknown,
+    ): Promise<boolean> => {
         if (!canReact || !squadId || !messageId) return false;
-        if (!isReactionId(reaction)) return false;
 
         const key = transactionKey(scopeKey, messageId);
         if (inflightTransactions.has(key)) return false;
@@ -96,13 +98,7 @@ export function useMessageReactions({
 
             try {
                 const target = messageReactionRef(squadId, messageId, userId, beerCallId);
-                const result = await runTransaction(target, (current: unknown) => {
-                    // Suppression personnelle : la règle `.write` authorise le
-                    // retrait de sa propre clé ; `.validate` ne s'applique pas
-                    // aux suppressions, la sécurité est bien dans `.write`.
-                    if (current === reaction) return null;
-                    return reaction;
-                });
+                const result = await runTransaction(target, update);
                 if (!result.committed) {
                     if (mountedRef.current && scopeRef.current === scopeKey) {
                         toast.error('Réaction impossible', 'Ce message n’existe plus.');
@@ -131,9 +127,22 @@ export function useMessageReactions({
         }
     }, [beerCallId, canReact, scopeKey, squadId, userId]);
 
+    const setReaction = useCallback(async (messageId: string, reaction: ReactionId): Promise<boolean> => {
+        if (!isReactionId(reaction)) return false;
+        return runUpdate(messageId, (current) => current === reaction ? null : reaction);
+    }, [runUpdate]);
+
+    const clearLegacyReaction = useCallback(async (
+        messageId: string,
+        legacy: LegacyReactionId,
+    ): Promise<boolean> => {
+        // Retrait uniquement si la clé personnelle contient encore cet ancien ID.
+        return runUpdate(messageId, (current) => current === legacy ? null : current);
+    }, [runUpdate]);
+
     const isPending = useCallback((messageId: string) => {
         return pendingKeys.has(transactionKey(scopeKey, messageId));
     }, [pendingKeys, scopeKey]);
 
-    return {setReaction, isPending, available: canReact};
+    return {setReaction, clearLegacyReaction, isPending, available: canReact};
 }

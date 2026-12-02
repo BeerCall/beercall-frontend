@@ -63,7 +63,7 @@ export function ReactionPicker({label, onSelect, onClose, disabled = false}: Rea
                     aria-label={REACTION_LABELS[id]}
                     title={REACTION_LABELS[id]}
                     onClick={() => onSelect(id)}
-                    className="flex h-9 w-9 items-center justify-center rounded-full transition-transform hover:scale-110 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-40"
+                    className="reaction-choice flex h-9 w-9 items-center justify-center rounded-full transition-transform hover:scale-110 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-40"
                 >
                     <BeerCallReactionIcon id={id} size={24}/>
                 </button>

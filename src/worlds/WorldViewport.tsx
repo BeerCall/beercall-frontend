@@ -62,7 +62,7 @@ import {
 } from './avatarHitTarget';
 import { registerWorldHitTarget, unregisterWorldHitTarget } from './worldHitTargets';
 import type { WorldDetails, WorldParticipant } from '../types/api';
-import type { ReactionId } from '../types/reactions';
+import type { LegacyReactionId, ReactionId } from '../types/reactions';
 import {
     WORLD_SPECS,
     spreadPoints,
@@ -93,7 +93,7 @@ export interface WorldViewportProps {
     /** Ouvre le profil de l'avatar touché (Bar, Piscine ou Dodo). */
     onSelectUser?: (userId: string) => void;
     /** Réagit à l'excuse d'un participant de la Piscine (catalogue BeerCall). */
-    onReactExcuse?: (targetUserId: string, reaction: ReactionId) => void;
+    onReactExcuse?: (targetUserId: string, reaction: ReactionId | LegacyReactionId) => void;
     /** Cible dont une réaction est en cours d'enregistrement (anti double soumission). */
     reactionPendingFor?: string | null;
     /** Tire le levier de la machine à sous du Bar (lance ou reprend la partie). */
@@ -383,7 +383,7 @@ function Crowd({
     onIdle: (index: number) => void;
     onSelectPhoto?: (url: string) => void;
     onSelectUser?: (userId: string) => void;
-    onReactExcuse?: (targetUserId: string, reaction: ReactionId) => void;
+    onReactExcuse?: (targetUserId: string, reaction: ReactionId | LegacyReactionId) => void;
     reactionPendingFor?: string | null;
 }) {
     const [placements, setPlacements] = useState<Placement[] | null>(null);
@@ -568,7 +568,7 @@ const WorldLayer = memo(function WorldLayer({
     onLayerReady: (world: WorldKind) => void;
     onSelectPhoto?: (url: string) => void;
     onSelectUser?: (userId: string) => void;
-    onReactExcuse?: (targetUserId: string, reaction: ReactionId) => void;
+    onReactExcuse?: (targetUserId: string, reaction: ReactionId | LegacyReactionId) => void;
     reactionPendingFor?: string | null;
     onPullLever?: () => void;
     gameInProgress?: boolean;

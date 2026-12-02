@@ -8,7 +8,7 @@ import {useGameEngine} from '../../hooks/useGameEngine';
 import {useGameUIStore} from '../../store/useGameUIStore';
 import {useDashboardActive} from '../../lib/dashboardActivity';
 import type {WorldsResponse} from '../../types/api';
-import type {ExcuseReactionState, ReactionId} from '../../types/reactions';
+import type {ExcuseReactionState, LegacyReactionId, ReactionId} from '../../types/reactions';
 import type {WorldTab} from '../../lib/worldResources';
 import {beginWorldOpen, endWorldOpen} from '../../lib/worldOpenState';
 import {blurFocusedDescendant} from '../../lib/focus';
@@ -121,7 +121,7 @@ export default function SelectWorldModal({
             squadId: string;
             beerCallId: string;
             targetUserId: string;
-            reaction: ReactionId;
+            reaction: ReactionId | LegacyReactionId;
         }) => {
             const response = await api.post<ExcuseReactionState>(
                 `/squads/${variables.squadId}/beer-calls/${variables.beerCallId}/worlds/piscine/${encodeURIComponent(variables.targetUserId)}/reaction`,

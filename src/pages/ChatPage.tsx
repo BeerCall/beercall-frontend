@@ -11,12 +11,12 @@ import {useFirebaseSession} from '../hooks/useFirebaseSession';
 import {useProfile} from '../hooks/useProfile';
 import {useChatViewport} from '../hooks/useChatViewport';
 import type {ChatMessage} from '../types/chat';
-import type {ReactionId} from '../types/reactions';
+import type {LegacyReactionId, ReactionId} from '../types/reactions';
 import {AvatarImage} from '../components/Avatar/AvatarImage';
 import {LongPressTarget} from '../components/Reactions/LongPressTarget';
 import {ReactionBar} from '../components/Reactions/ReactionBar';
 import {ReactionPicker} from '../components/Reactions/ReactionPicker';
-import {countReactions, isReactionId} from '../lib/reactions';
+import {countReactions, isStoredReactionId} from '../lib/reactions';
 
 // ⏱️ Formate un timestamp en heure (ex: 14:32)
 const formatTime = (ts: number) => {
@@ -25,13 +25,14 @@ const formatTime = (ts: number) => {
 };
 
 // 💬 Une seule bulle de message
-function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onReact}: {
+function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onReact, onClearLegacy}: {
     message: ChatMessage;
     isOwn: boolean;
     currentUserId?: string | number | null;
     canReact: boolean;
     reacting: boolean;
     onReact: (messageId: string, reaction: ReactionId) => void;
+    onClearLegacy: (messageId: string, reaction: LegacyReactionId) => void;
 }) {
     const ref = useRef(null);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -49,7 +50,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
     const ownReaction = currentUserId !== null && currentUserId !== undefined
         ? message.reactions?.[String(currentUserId)]
         : undefined;
-    const mine = isReactionId(ownReaction) ? ownReaction : null;
+    const mine = isStoredReactionId(ownReaction) ? ownReaction : null;
     const label = isOwn ? 'Réagir à ton message' : `Réagir au message de ${message.username || 'Squad'}`;
 
     const closePicker = () => {
@@ -101,6 +102,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
                         label={label}
                         onSelect={selectReaction}
                         onOpenPicker={() => setPickerOpen(true)}
+                        onClearLegacy={(legacy) => onClearLegacy(message.id, legacy)}
                         disabled={!canReact || reacting}
                         pickerOpen={pickerOpen}
                         triggerRef={triggerRef}
@@ -133,7 +135,7 @@ export default function ChatPage() {
     const session = useFirebaseSession(profile?.id, {heartbeat: true, refreshOnMount: true});
     const chatReady = session.status === 'ready' && session.uid === String(profile?.id ?? '');
     const {messages, sendMessage, loading, error} = useChat(currentSquadId, beerCallId, chatReady);
-    const {setReaction, isPending, available: canReact} = useMessageReactions({
+    const {setReaction, clearLegacyReaction, isPending, available: canReact} = useMessageReactions({
         squadId: currentSquadId,
         beerCallId,
         currentUserId: profile?.id,
@@ -262,6 +264,9 @@ export default function ChatPage() {
                                     reacting={isPending(msg.id)}
                                     onReact={(messageId, reaction) => {
                                         void setReaction(messageId, reaction);
+                                    }}
+                                    onClearLegacy={(messageId, legacy) => {
+                                        void clearLegacyReaction(messageId, legacy);
                                     }}
                                 />
                             ))}

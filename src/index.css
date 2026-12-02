@@ -85,3 +85,99 @@ input, textarea {
     border: 2px solid #fff;
     font-weight: 800;
 }
+
+/* Réactions brassicoles : animations courtes, jamais infinies dans les listes.
+   Elles ne partent qu'au survol/focus d'un choix ou brièvement à la sélection. */
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes beerReactionPop {
+        0% { transform: scale(1); }
+        40% { transform: scale(1.12) rotate(-2deg); }
+        70% { transform: scale(0.97) rotate(1deg); }
+        100% { transform: scale(1); }
+    }
+    @keyframes beerReactionClinkLeft {
+        0%, 100% { transform: rotate(0deg); }
+        45% { transform: rotate(10deg) translateX(1.5px); }
+    }
+    @keyframes beerReactionClinkRight {
+        0%, 100% { transform: rotate(0deg); }
+        45% { transform: rotate(-10deg) translateX(-1.5px); }
+    }
+    @keyframes beerReactionCapPop {
+        0%, 100% { transform: translate(0, 0) rotate(0deg); }
+        50% { transform: translate(3px, -4px) rotate(8deg); }
+    }
+    @keyframes beerReactionFizz {
+        0%, 100% { transform: scale(1); opacity: .95; }
+        50% { transform: scale(1.1); opacity: 1; }
+    }
+    @keyframes beerReactionHalo {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-2px); }
+    }
+    @keyframes beerReactionFly {
+        0%, 100% { transform: translate(0, 0); }
+        33% { transform: translate(-2px, -1.5px); }
+        66% { transform: translate(2px, 1px); }
+    }
+    @keyframes beerReactionFoam {
+        0%, 100% { transform: scaleY(1); }
+        50% { transform: scaleY(1.05) translateY(-1px); }
+    }
+    @keyframes beerReactionStache {
+        0%, 100% { transform: scale(1); }
+        45% { transform: scale(1.08); }
+    }
+
+    .beer-reaction-pulse {
+        animation: beerReactionPop .42s ease-out 1;
+        transform-origin: center;
+    }
+    .reaction-choice:hover .beer-reaction-tchin .beer-mug-left,
+    .reaction-choice:focus-visible .beer-reaction-tchin .beer-mug-left {
+        animation: beerReactionClinkLeft .45s ease-in-out 1;
+    }
+    .reaction-choice:hover .beer-reaction-tchin .beer-mug-right,
+    .reaction-choice:focus-visible .beer-reaction-tchin .beer-mug-right {
+        animation: beerReactionClinkRight .45s ease-in-out 1;
+    }
+    .reaction-choice:hover .beer-reaction-pinte_dor .beer-halo,
+    .reaction-choice:focus-visible .beer-reaction-pinte_dor .beer-halo {
+        animation: beerReactionHalo .6s ease-in-out 1;
+    }
+    .reaction-choice:hover .beer-reaction-pschitt .beer-cap-pop,
+    .reaction-choice:focus-visible .beer-reaction-pschitt .beer-cap-pop {
+        animation: beerReactionCapPop .45s cubic-bezier(.22, 1, .36, 1) 1;
+    }
+    .reaction-choice:hover .beer-reaction-pschitt .beer-fizz-burst,
+    .reaction-choice:focus-visible .beer-reaction-pschitt .beer-fizz-burst {
+        animation: beerReactionFizz .45s ease-in-out 1;
+    }
+    .reaction-choice:hover .beer-reaction-gorge_seche .beer-fly,
+    .reaction-choice:focus-visible .beer-reaction-gorge_seche .beer-fly {
+        animation: beerReactionFly .4s linear 1;
+    }
+    .reaction-choice:hover .beer-reaction-faux_col .beer-foam-blob,
+    .reaction-choice:focus-visible .beer-reaction-faux_col .beer-foam-blob {
+        animation: beerReactionFoam .5s ease-in-out 1;
+        transform-origin: center bottom;
+    }
+    .reaction-choice:hover .beer-reaction-cul_sec,
+    .reaction-choice:focus-visible .beer-reaction-cul_sec,
+    .reaction-choice:hover .beer-reaction-moustache,
+    .reaction-choice:focus-visible .beer-reaction-moustache {
+        animation: beerReactionPop .5s ease-out 1;
+    }
+    .reaction-choice:hover .beer-reaction-moustache .beer-stache,
+    .reaction-choice:focus-visible .beer-reaction-moustache .beer-stache {
+        animation: beerReactionStache .5s ease-in-out 1;
+        transform-origin: center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .beer-reaction-svg,
+    .beer-reaction-svg * {
+        animation: none !important;
+    }
+}
