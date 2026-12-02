@@ -137,12 +137,45 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
 
     const invite = async (candidate: InvitationCandidate) => {
         if (blocked) return;
-        // Revalide les pages déjà chargées (droits, quota, créneau) avant l'envoi :
-        // le backend reste l'autorité finale.
+        // Revalidation bloquante : sans éligibilité fraîche, aucun envoi.
+        let refreshed;
         try {
-            await candidates.refetch();
+            refreshed = await candidates.refetch({throwOnError: true});
         } catch {
             setFeedback('Recherche indisponible. Réessaie quand la connexion revient.');
+            return;
+        }
+        if (refreshed.status !== 'success' || !refreshed.data) {
+            setFeedback('Recherche indisponible. Réessaie quand la connexion revient.');
+            return;
+        }
+        const freshPage = refreshed.data.pages[refreshed.data.pages.length - 1];
+        if (!freshPage) {
+            setFeedback('Recherche indisponible. Réessaie quand la connexion revient.');
+            return;
+        }
+        const serverNow = Date.parse(freshPage.server_now);
+        if (serverNow >= Date.parse(freshPage.apero_expires_at)) {
+            setFeedback('Cet apéro est terminé.');
+            return;
+        }
+        if (freshPage.window_index === 0 && serverNow >= Date.parse(freshPage.window_ends_at)) {
+            setFeedback('Ce créneau est terminé. La liste a été actualisée.');
+            return;
+        }
+        if (candidates.windowIndex !== null && freshPage.window_index !== candidates.windowIndex) {
+            setFeedback('Le créneau a changé. La liste a été actualisée.');
+            return;
+        }
+        const fresh = refreshed.data.pages
+            .flatMap((page) => page.items)
+            .find((item) => item.user_id === candidate.user_id);
+        if (!fresh) {
+            setFeedback('Ce compte n’est plus disponible.');
+            return;
+        }
+        if (!fresh.can_invite) {
+            setFeedback(reasonLabel(fresh));
             return;
         }
         invitation.mutate(
@@ -166,9 +199,8 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
     };
 
     const loadNextPage = () => {
-        if (candidates.hasNextPage && !candidates.isFetchingNextPage) {
-            void candidates.fetchNextPage();
-        }
+        if (candidates.isFetching || !candidates.hasNextPage) return;
+        void candidates.fetchNextPage({cancelRefetch: false});
     };
 
     const onListScroll = (event: UIEvent<HTMLDivElement>) => {
@@ -292,7 +324,8 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                                         La suite n'a pas pu être chargée.
                                     </p>
                                     <button type="button" onClick={loadNextPage}
-                                            className="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-gray-100 text-gray-700">
+                                            disabled={candidates.isFetching}
+                                            className="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-gray-100 text-gray-700 disabled:opacity-60">
                                         Réessayer
                                     </button>
                                 </div>
@@ -300,7 +333,8 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                             {!candidates.expired && candidates.hasNextPage && !candidates.isFetchingNextPage && (
                                 <div className="text-center py-3">
                                     <button type="button" onClick={loadNextPage}
-                                            className="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-gray-100 text-gray-700">
+                                            disabled={candidates.isFetching}
+                                            className="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-gray-100 text-gray-700 disabled:opacity-60">
                                         Charger plus
                                     </button>
                                 </div>
