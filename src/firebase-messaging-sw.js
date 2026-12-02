@@ -26,18 +26,50 @@ self.addEventListener('message', (event) => {
     }
 });
 
-// Ouverture ciblée des notifications de réaction (les autres types gardent
-// leur comportement actuel : aucun handler précédent n'existait).
+// Ouverture ciblée des notifications de réaction.
+// Firebase messaging enveloppe le payload : notification.data = { FCM_MSG: payload }.
+// Ce handler est enregistré AVANT getMessaging() pour passer avant le listener
+// par défaut du SDK ; pour une réaction reconnue et validée uniquement, on
+// stoppe la propagation pour éviter une double ouverture. Tout autre cas laisse
+// le comportement SDK/A et B intact.
+const DIGITS = /^[0-9]+$/;
+const SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
+const BEER_CALL = /^bc_[1-9][0-9]*$/;
+
+const extractReactionPayload = (event) => {
+    const raw = (event.notification && event.notification.data) || {};
+    const wrapped = raw && typeof raw === 'object' && raw.FCM_MSG ? raw.FCM_MSG : null;
+    return wrapped && wrapped.data ? wrapped.data : raw;
+};
+
 self.addEventListener('notificationclick', (event) => {
-    const data = (event.notification && event.notification.data) || {};
-    if (data.type !== 'reaction') return;
-    event.notification.close();
+    const data = extractReactionPayload(event);
+    if (!data || data.type !== 'reaction') return;
+
     const squad = String(data.squad_id || '');
-    if (!squad) return;
-    const beerCall = String(data.beer_call_id || '');
-    const target = data.target_kind === 'chat_message' && beerCall
-        ? `/squad/${squad}/beer-call/${beerCall}/chat`
-        : `/squad/${squad}`;
+    const targetKind = String(data.target_kind || '');
+    if (!DIGITS.test(squad)) return;
+    if (targetKind !== 'chat_message' && targetKind !== 'excuse') return;
+
+    let target = null;
+    if (targetKind === 'chat_message') {
+        const messageId = String(data.message_id || '');
+        if (!SEGMENT.test(messageId)) return;
+        const beerCall = String(data.beer_call_id || '');
+        if (beerCall && !BEER_CALL.test(beerCall)) return;
+        target = beerCall
+            ? `/squad/${squad}/beer-call/${beerCall}/chat`
+            : `/squad/${squad}/chat`;
+    } else {
+        const participantId = String(data.participant_id || '');
+        if (!DIGITS.test(participantId)) return;
+        // Coordonnées minimales ; l'ouverture du monde Piscine reste à raccorder
+        // côté UI si le lot le permet (pas d'URL inventée).
+        target = `/squad/${squad}?world=piscine`;
+    }
+
+    event.stopImmediatePropagation();
+    event.notification.close();
     event.waitUntil((async () => {
         const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
         for (const client of windows) {

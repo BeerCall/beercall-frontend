@@ -15,53 +15,60 @@ interface MessageReactionsArgs {
 }
 
 const TRANSACTION_WARNING_MS = 12_000;
-const NOTIFY_ATTEMPTS = 3;
+const NOTIFY_ATTEMPT_TIMEOUT_MS = 4_000;
+const NOTIFY_TOTAL_BUDGET_MS = 12_000;
+const NOTIFY_DELAYS_MS = [800, 1_600];
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleepCancellable = (ms: number, isCurrent: () => boolean): Promise<void> => (
+    new Promise((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+            if (!isCurrent() || Date.now() - started >= ms) {
+                resolve();
+                return;
+            }
+            setTimeout(tick, 100);
+        };
+        setTimeout(tick, 100);
+    })
+);
 
 /**
- * POST de notification borné, séparé de la transaction RTDB : un échec ne
- * remet jamais en cause la réaction déjà commitée, et le toggle n'est jamais
- * rejoué. Le serveur déduplique par (réacteur, contenu).
+ * POST de notification borné (timeout par tentative + budget total + annulation
+ * au changement d'identité/démontage). Un échec ne remet jamais en cause la
+ * réaction déjà commitée et le toggle n'est jamais rejoué.
  */
-async function notifyReaction(path: string, reaction: string): Promise<void> {
-    for (let attempt = 0; attempt < NOTIFY_ATTEMPTS; attempt += 1) {
+async function notifyReaction(
+    path: string,
+    reaction: string,
+    isCurrent: () => boolean,
+    controllers: Set<AbortController>,
+): Promise<void> {
+    const deadline = Date.now() + NOTIFY_TOTAL_BUDGET_MS;
+    for (let attempt = 0; attempt < NOTIFY_DELAYS_MS.length + 1; attempt += 1) {
+        if (!isCurrent() || Date.now() >= deadline) return;
+        const controller = new AbortController();
+        controllers.add(controller);
+        const timer = setTimeout(() => controller.abort(), NOTIFY_ATTEMPT_TIMEOUT_MS);
         try {
-            await api.post(path, {reaction_id: reaction});
+            await api.post(path, {reaction_id: reaction}, {
+                timeout: NOTIFY_ATTEMPT_TIMEOUT_MS,
+                signal: controller.signal,
+            });
             return;
         } catch (error) {
             const status = (error as {response?: {status?: number}})?.response?.status;
             if (status && status >= 400 && status < 500) return;
-            if (attempt === NOTIFY_ATTEMPTS - 1) return;
-            await sleep(800 * (attempt + 1));
+        } finally {
+            clearTimeout(timer);
+            controllers.delete(controller);
+        }
+        if (attempt < NOTIFY_DELAYS_MS.length) {
+            await sleepCancellable(NOTIFY_DELAYS_MS[attempt], isCurrent);
         }
     }
 }
 
-/**
- * Transactions réellement en cours, partagées par tous les montages du hook :
- * une clé `uid|squad|apéro|message` ne peut pas lancer un second toggle tant
- * que la promesse Firebase n'est pas réglée, même après navigation/remontage.
- */
-const inflightTransactions = new Map<string, Promise<boolean>>();
-const inflightListeners = new Set<() => void>();
-
-function notifyInflight() {
-    for (const listener of inflightListeners) listener();
-}
-
-function transactionKey(scopeKey: string, messageId: string): string {
-    return `${scopeKey}|${messageId}`;
-}
-
-/**
- * Toggle transactionnel de la réaction personnelle (`reactions/{uid}`).
- * La décision « même = retire / autre = remplace » est prise sur la valeur
- * autoritaire de la clé personnelle, jamais sur le `mine` de l'interface.
- * Un avertissement à 12 s signale l'état incertain mais ne libère pas le
- * verrou : le pending reste tenu jusqu'au règlement réel de la transaction.
- * L'existence du message et les droits sont garantis par les règles `.write`.
- */
 export function useMessageReactions({
     squadId,
     beerCallId,
@@ -81,6 +88,13 @@ export function useMessageReactions({
     const mountedRef = useRef(true);
     const scopeRef = useRef(scopeKey);
     scopeRef.current = scopeKey;
+    const notifyControllers = useRef<Set<AbortController>>(new Set());
+
+    useEffect(() => () => {
+        notifyControllers.current.forEach((controller) => controller.abort());
+        notifyControllers.current.clear();
+    }, [scopeKey]);
+
     const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(
         () => new Set(inflightTransactions.keys()),
     );
@@ -138,7 +152,12 @@ export function useMessageReactions({
                     const base = beerCallId
                         ? `/squads/${squadId}/beer-calls/${encodeURIComponent(beerCallId)}/messages/${encodeURIComponent(messageId)}/reaction-notify`
                         : `/squads/${squadId}/messages/${encodeURIComponent(messageId)}/reaction-notify`;
-                    void notifyReaction(base, reaction);
+                    void notifyReaction(
+                        base,
+                        reaction,
+                        () => mountedRef.current && scopeRef.current === scopeKey,
+                        notifyControllers.current,
+                    );
                 }
                 return true;
             } catch (error) {
