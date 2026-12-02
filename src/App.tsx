@@ -12,6 +12,7 @@ import PersistentConnections from './components/PersistentConnections';
 // Préchargement GLB au repos : aucun Canvas, aucun contexte WebGL.
 import WorldWarmup from './components/WorldWarmup';
 import { recoverableImport } from './lib/chunkRecovery';
+import { resetFirebaseSession } from './lib/firebaseSession';
 import { PerformancePanel } from 'virtual:perf-panel';
 
 // Lazy loading extrême pour tuer le Bundle Size Obèse (LCP optimisé).
@@ -71,6 +72,14 @@ function AppSession({ isAuthenticated }: { isAuthenticated: boolean }) {
         catch { return requested; }
     });
     useEffect(() => () => queryClient.clear(), [queryClient]);
+    useEffect(() => {
+        if (!isAuthenticated) void resetFirebaseSession();
+    }, [isAuthenticated]);
+    useEffect(() => () => {
+        // Changement de compte/déconnexion : ne jamais laisser la session
+        // Firebase d'un compte précédent rejouer une intention sous un autre UID.
+        void resetFirebaseSession();
+    }, []);
     useEffect(() => {
         if (isAuthenticated) void loadProfile().catch(() => {});
     }, [isAuthenticated]);

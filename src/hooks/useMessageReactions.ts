@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {runTransaction} from 'firebase/database';
-import {chatMessageRef, db} from '../lib/firebase';
+import {db, messageReactionRef} from '../lib/firebase';
 import {isReactionId} from '../lib/reactions';
 import {toast} from '../store/useToastStore';
 import type {ReactionId} from '../types/reactions';
@@ -9,14 +9,16 @@ interface MessageReactionsArgs {
     squadId?: string;
     beerCallId?: string;
     currentUserId?: string | number | null;
+    authUid?: string | null;
+    sessionReady?: boolean;
 }
 
 const TRANSACTION_WARNING_MS = 12_000;
 
 /**
  * Transactions réellement en cours, partagées par tous les montages du hook :
- * une clé `squad|apéro|message` ne peut pas lancer un second toggle tant que
- * la promesse Firebase n'est pas réglée, même après navigation ou remontage.
+ * une clé `uid|squad|apéro|message` ne peut pas lancer un second toggle tant
+ * que la promesse Firebase n'est pas réglée, même après navigation/remontage.
  */
 const inflightTransactions = new Map<string, Promise<boolean>>();
 const inflightListeners = new Set<() => void>();
@@ -29,24 +31,30 @@ function transactionKey(scopeKey: string, messageId: string): string {
     return `${scopeKey}|${messageId}`;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
- * Toggle transactionnel de la réaction personnelle sous un message existant.
+ * Toggle transactionnel de la réaction personnelle (`reactions/{uid}`).
  * La décision « même = retire / autre = remplace » est prise sur la valeur
- * autoritaire du message, jamais sur le `mine` affiché par l'interface.
+ * autoritaire de la clé personnelle, jamais sur le `mine` de l'interface.
  * Un avertissement à 12 s signale l'état incertain mais ne libère pas le
  * verrou : le pending reste tenu jusqu'au règlement réel de la transaction.
- * Les règles Firebase restent seules garantes de l'identité et des droits
- * d'écriture sur le nœud parent.
+ * L'existence du message et les droits sont garantis par les règles `.write`.
  */
-export function useMessageReactions({squadId, beerCallId, currentUserId}: MessageReactionsArgs) {
+export function useMessageReactions({
+    squadId,
+    beerCallId,
+    currentUserId,
+    authUid = null,
+    sessionReady = false,
+}: MessageReactionsArgs) {
     const available = Boolean(db);
     const userId = currentUserId !== null && currentUserId !== undefined ? String(currentUserId) : '';
-    const canReact = available && Boolean(squadId) && /^\d+$/.test(userId);
-    const scopeKey = `${squadId ?? ''}|${beerCallId ?? ''}`;
+    const canReact = available
+        && sessionReady
+        && Boolean(authUid)
+        && authUid === userId
+        && Boolean(squadId)
+        && /^\d+$/.test(userId);
+    const scopeKey = `${authUid ?? ''}|${squadId ?? ''}|${beerCallId ?? ''}`;
     const mountedRef = useRef(true);
     const scopeRef = useRef(scopeKey);
     scopeRef.current = scopeKey;
@@ -87,18 +95,13 @@ export function useMessageReactions({squadId, beerCallId, currentUserId}: Messag
             }, TRANSACTION_WARNING_MS);
 
             try {
-                const target = chatMessageRef(squadId, messageId, beerCallId);
+                const target = messageReactionRef(squadId, messageId, userId, beerCallId);
                 const result = await runTransaction(target, (current: unknown) => {
-                    // Message absent : abandon explicite, sans créer de chemin.
-                    if (!isRecord(current)) return undefined;
-                    const currentReactions = isRecord(current.reactions) ? current.reactions : {};
-                    const nextReactions: Record<string, unknown> = {...currentReactions};
-                    if (nextReactions[userId] === reaction) {
-                        delete nextReactions[userId];
-                    } else {
-                        nextReactions[userId] = reaction;
-                    }
-                    return {...current, reactions: nextReactions};
+                    // Suppression personnelle : la règle `.write` authorise le
+                    // retrait de sa propre clé ; `.validate` ne s'applique pas
+                    // aux suppressions, la sécurité est bien dans `.write`.
+                    if (current === reaction) return null;
+                    return reaction;
                 });
                 if (!result.committed) {
                     if (mountedRef.current && scopeRef.current === scopeKey) {

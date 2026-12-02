@@ -7,6 +7,7 @@ import {useSquadDetails} from '../hooks/useSquadDetails';
 import {useSquadWebSocket} from '../hooks/useSquadWebSocket';
 import {useChat} from '../hooks/useChat';
 import {useMessageReactions} from '../hooks/useMessageReactions';
+import {useFirebaseSession} from '../hooks/useFirebaseSession';
 import {useProfile} from '../hooks/useProfile';
 import {useChatViewport} from '../hooks/useChatViewport';
 import type {ChatMessage} from '../types/chat';
@@ -129,11 +130,15 @@ export default function ChatPage() {
 
     const {data: squad} = useSquadDetails(currentSquadId);
     const {data: profile} = useProfile(); // profil du user courant
-    const {messages, sendMessage, loading, error} = useChat(currentSquadId, beerCallId);
+    const session = useFirebaseSession(profile?.id, {heartbeat: true, refreshOnMount: true});
+    const chatReady = session.status === 'ready' && session.uid === String(profile?.id ?? '');
+    const {messages, sendMessage, loading, error} = useChat(currentSquadId, beerCallId, chatReady);
     const {setReaction, isPending, available: canReact} = useMessageReactions({
         squadId: currentSquadId,
         beerCallId,
         currentUserId: profile?.id,
+        authUid: session.uid,
+        sessionReady: chatReady,
     });
 
     // 🍻 Recherche de l'apéro courant (actif ou passé) pour afficher ses détails
@@ -163,14 +168,13 @@ export default function ChatPage() {
 
     const handleSend = async () => {
         const text = input.trim();
-        if (!text || sending) return;
+        if (!text || sending || !chatReady || currentUserId === null || currentUserId === undefined) return;
 
         setSending(true);
         const ok = await sendMessage({
             text,
-            userId: currentUserId ?? 'anonymous',
+            userId: String(currentUserId),
             username: profile?.username || 'Squad',
-            avatar: '',
         });
         setSending(false);
 
@@ -210,7 +214,19 @@ export default function ChatPage() {
 
             {/* 💬 ZONE MESSAGES */}
             <div ref={messagesRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3">
-                {error ? (
+                {!chatReady ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center px-6">
+                        <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-500 flex items-center justify-center mb-3">
+                            <MessageCircle size={28}/>
+                        </div>
+                        <p className="font-black text-gray-700 uppercase italic text-sm">
+                            {session.status === 'loading' ? 'Connexion au chat…' : 'Chat indisponible'}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1 max-w-xs">
+                            {session.error ?? 'La session Firebase doit être prête avant de lire ou écrire.'}
+                        </p>
+                    </div>
+                ) : error ? (
                     <div className="h-full flex flex-col items-center justify-center text-center px-6">
                         <div className="w-14 h-14 rounded-2xl bg-red-100 text-red-500 flex items-center justify-center mb-3">
                             <MessageCircle size={28}/>
@@ -267,12 +283,14 @@ export default function ChatPage() {
                         }
                     }}
                     rows={1}
-                    placeholder="Écris un message..."
-                    className="text-base flex-1 min-w-0 w-full resize-none rounded-2xl bg-gray-100 border border-transparent focus:border-amber-400 focus:bg-white focus:outline-none px-4 py-3 transition-colors max-h-32"
+                    maxLength={2000}
+                    disabled={!chatReady}
+                    placeholder={chatReady ? 'Écris un message...' : 'Chat indisponible'}
+                    className="text-base flex-1 min-w-0 w-full resize-none rounded-2xl bg-gray-100 border border-transparent focus:border-amber-400 focus:bg-white focus:outline-none px-4 py-3 transition-colors max-h-32 disabled:opacity-50"
                 />
                 <button
                     onClick={handleSend}
-                    disabled={!input.trim() || sending}
+                    disabled={!chatReady || !input.trim() || sending}
                     aria-label="Envoyer"
                     className="shrink-0 w-11 h-11 flex items-center justify-center rounded-2xl bg-amber-500 text-white shadow-lg shadow-amber-500/30 disabled:opacity-40 disabled:shadow-none hover:bg-amber-600 transition-all"
                 >
