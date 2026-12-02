@@ -111,6 +111,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
                             label={label}
                             onSelect={selectReaction}
                             onClose={closePicker}
+                            disabled={!canReact || reacting}
                         />
                     </div>
                 )}
