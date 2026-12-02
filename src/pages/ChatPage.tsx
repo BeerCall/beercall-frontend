@@ -6,10 +6,16 @@ import {ChevronLeft, Send, MessageCircle} from 'lucide-react';
 import {useSquadDetails} from '../hooks/useSquadDetails';
 import {useSquadWebSocket} from '../hooks/useSquadWebSocket';
 import {useChat} from '../hooks/useChat';
+import {useMessageReactions} from '../hooks/useMessageReactions';
 import {useProfile} from '../hooks/useProfile';
 import {useChatViewport} from '../hooks/useChatViewport';
 import type {ChatMessage} from '../types/chat';
+import type {ReactionId} from '../types/reactions';
 import {AvatarImage} from '../components/Avatar/AvatarImage';
+import {LongPressTarget} from '../components/Reactions/LongPressTarget';
+import {ReactionBar} from '../components/Reactions/ReactionBar';
+import {ReactionPicker} from '../components/Reactions/ReactionPicker';
+import {countReactions, isReactionId} from '../lib/reactions';
 
 // ⏱️ Formate un timestamp en heure (ex: 14:32)
 const formatTime = (ts: number) => {
@@ -18,8 +24,16 @@ const formatTime = (ts: number) => {
 };
 
 // 💬 Une seule bulle de message
-function MessageBubble({message, isOwn}: { message: ChatMessage, isOwn: boolean }) {
+function MessageBubble({message, isOwn, currentUserId, canReact, onReact}: {
+    message: ChatMessage;
+    isOwn: boolean;
+    currentUserId?: string | number | null;
+    canReact: boolean;
+    onReact: (messageId: string, reaction: ReactionId | null) => void;
+}) {
     const ref = useRef(null);
+    const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const [pickerOpen, setPickerOpen] = useState(false);
     const { data: senderProfile } = useProfile(String(message.userId));
     const senderId = String(message.userId);
     const signature = senderProfile ? JSON.stringify(senderProfile.avatar_sprites ?? null) : undefined;
@@ -29,6 +43,22 @@ function MessageBubble({message, isOwn}: { message: ChatMessage, isOwn: boolean 
     }
     const sprites = senderProfile?.avatar_sprites ?? (retained.senderId === senderId ? retained.sprites : undefined);
 
+    const counts = countReactions(message.reactions);
+    const ownReaction = currentUserId !== null && currentUserId !== undefined
+        ? message.reactions?.[String(currentUserId)]
+        : undefined;
+    const mine = isReactionId(ownReaction) ? ownReaction : null;
+    const label = isOwn ? 'Réagir à ton message' : `Réagir au message de ${message.username || 'Squad'}`;
+
+    const closePicker = () => {
+        setPickerOpen(false);
+        triggerRef.current?.focus();
+    };
+    const selectReaction = (reaction: ReactionId) => {
+        onReact(message.id, reaction === mine ? null : reaction);
+        closePicker();
+    };
+
     return (
         <motion.div
             ref={ref}
@@ -36,6 +66,7 @@ function MessageBubble({message, isOwn}: { message: ChatMessage, isOwn: boolean 
             animate={{opacity: 1, y: 0, scale: 1}}
             transition={{type: "spring", damping: 20, stiffness: 300}}
             className={`flex gap-2 items-end ${isOwn ? 'flex-row-reverse' : ''}`}
+            data-chat-message-id={message.id}
         >
             {/* Avatar 2D (portrait serveur) */}
             <div
@@ -45,19 +76,43 @@ function MessageBubble({message, isOwn}: { message: ChatMessage, isOwn: boolean 
             </div>
 
             {/* Bulle */}
-            <div className={`max-w-[70%] flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+            <div className={`max-w-[70%] min-w-0 flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-0.5 px-1">
                     {isOwn ? 'Toi' : (message.username || 'Squad')}
                 </span>
-                <div
+                <LongPressTarget
+                    disabled={!canReact}
+                    onLongPress={() => setPickerOpen(true)}
                     className={`px-4 py-2.5 rounded-2xl text-sm shadow-sm leading-snug ${
                         isOwn
                             ? 'bg-amber-500 text-white rounded-br-md'
                             : 'bg-white text-gray-900 border border-gray-100 rounded-bl-md'
-                    }`}>
+                    }`}
+                >
                     <span className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.text}</span>
+                </LongPressTarget>
+                <div className={`mt-1 flex flex-wrap items-center gap-1.5 px-1 ${isOwn ? 'justify-end' : ''}`}>
+                    <span className="text-[10px] text-gray-400">{formatTime(message.timestamp)}</span>
+                    <ReactionBar
+                        counts={counts}
+                        mine={mine}
+                        label={label}
+                        onSelect={selectReaction}
+                        onOpenPicker={() => setPickerOpen(true)}
+                        disabled={!canReact}
+                        pickerOpen={pickerOpen}
+                        triggerRef={triggerRef}
+                    />
                 </div>
-                <span className="text-[10px] text-gray-400 mt-0.5 px-1">{formatTime(message.timestamp)}</span>
+                {pickerOpen && (
+                    <div className="mt-1">
+                        <ReactionPicker
+                            label={label}
+                            onSelect={selectReaction}
+                            onClose={closePicker}
+                        />
+                    </div>
+                )}
             </div>
         </motion.div>
     );
@@ -73,6 +128,11 @@ export default function ChatPage() {
     const {data: squad} = useSquadDetails(currentSquadId);
     const {data: profile} = useProfile(); // profil du user courant
     const {messages, sendMessage, loading, error} = useChat(currentSquadId, beerCallId);
+    const {setReaction, available: canReact} = useMessageReactions({
+        squadId: currentSquadId,
+        beerCallId,
+        currentUserId: profile?.id,
+    });
 
     // 🍻 Recherche de l'apéro courant (actif ou passé) pour afficher ses détails
     const beerCall = beerCallId
@@ -179,6 +239,11 @@ export default function ChatPage() {
                                     key={msg.id}
                                     message={msg}
                                     isOwn={String(msg.userId) === String(currentUserId)}
+                                    currentUserId={currentUserId}
+                                    canReact={canReact}
+                                    onReact={(messageId, reaction) => {
+                                        void setReaction(messageId, reaction);
+                                    }}
                                 />
                             ))}
                         </AnimatePresence>

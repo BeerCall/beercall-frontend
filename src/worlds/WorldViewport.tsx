@@ -62,6 +62,7 @@ import {
 } from './avatarHitTarget';
 import { registerWorldHitTarget, unregisterWorldHitTarget } from './worldHitTargets';
 import type { WorldDetails, WorldParticipant } from '../types/api';
+import type { ReactionId } from '../types/reactions';
 import {
     WORLD_SPECS,
     spreadPoints,
@@ -91,6 +92,10 @@ export interface WorldViewportProps {
     onSelectPhoto?: (url: string) => void;
     /** Ouvre le profil de l'avatar touché (Bar, Piscine ou Dodo). */
     onSelectUser?: (userId: string) => void;
+    /** Réagit à l'excuse d'un participant de la Piscine (catalogue BeerCall). */
+    onReactExcuse?: (targetUserId: string, reaction: ReactionId) => void;
+    /** Cible dont une réaction est en cours d'enregistrement (anti double soumission). */
+    reactionPendingFor?: string | null;
     /** Tire le levier de la machine à sous du Bar (lance ou reprend la partie). */
     onPullLever?: () => void;
     /** Une partie est en cours : l'écran affiche « Rejoindre la squad ». */
@@ -365,6 +370,8 @@ function Crowd({
     onIdle,
     onSelectPhoto,
     onSelectUser,
+    onReactExcuse,
+    reactionPendingFor,
 }: {
     kind: WorldKind;
     participants: WorldParticipant[];
@@ -376,6 +383,8 @@ function Crowd({
     onIdle: (index: number) => void;
     onSelectPhoto?: (url: string) => void;
     onSelectUser?: (userId: string) => void;
+    onReactExcuse?: (targetUserId: string, reaction: ReactionId) => void;
+    reactionPendingFor?: string | null;
 }) {
     const [placements, setPlacements] = useState<Placement[] | null>(null);
     const [headHeights, setHeadHeights] = useState<Record<number, number>>({});
@@ -430,6 +439,7 @@ function Crowd({
                 const headHeight = headHeights[placement.index];
                 const excuse = excuseForWorld(kind, participant);
                 const name = nameForWorld(kind, participant);
+                const reactionTargetId = participant.user_id ?? participant.id ?? '';
                 return (
                     <group
                         key={`${participant.user_id ?? participant.id ?? placement.index}`}
@@ -466,9 +476,19 @@ function Crowd({
                         )}
                         {labelsVisible && excuse && headHeight !== undefined && (
                             <Html position={[0, excuseAnchorY(headHeight), 0]} center
-                                  zIndexRange={[100, 0]} style={{pointerEvents: 'none'}}>
-                                <div style={{transform: 'translateY(-100%)'}}>
-                                    <WorldExcuseBubble excuse={excuse} username={participant.username}/>
+                                  zIndexRange={[100, 0]} style={{pointerEvents: 'auto'}}>
+                                <div style={{transform: 'translateY(-100%)'}} className="pointer-events-none">
+                                    <div className="pointer-events-auto">
+                                        <WorldExcuseBubble
+                                            excuse={excuse}
+                                            username={participant.username}
+                                            reactions={participant.reactions}
+                                            disabled={!active || !reactionTargetId || reactionPendingFor === reactionTargetId}
+                                            onReact={onReactExcuse && reactionTargetId
+                                                ? (reaction) => onReactExcuse(reactionTargetId, reaction)
+                                                : undefined}
+                                        />
+                                    </div>
                                 </div>
                             </Html>
                         )}
@@ -528,6 +548,8 @@ const WorldLayer = memo(function WorldLayer({
     onLayerReady,
     onSelectPhoto,
     onSelectUser,
+    onReactExcuse,
+    reactionPendingFor,
     onPullLever,
     gameInProgress,
     gameLocked,
@@ -546,6 +568,8 @@ const WorldLayer = memo(function WorldLayer({
     onLayerReady: (world: WorldKind) => void;
     onSelectPhoto?: (url: string) => void;
     onSelectUser?: (userId: string) => void;
+    onReactExcuse?: (targetUserId: string, reaction: ReactionId) => void;
+    reactionPendingFor?: string | null;
     onPullLever?: () => void;
     gameInProgress?: boolean;
     gameLocked?: boolean;
@@ -604,6 +628,8 @@ const WorldLayer = memo(function WorldLayer({
                 onIdle={onAvatarIdle}
                 onSelectPhoto={onSelectPhoto}
                 onSelectUser={onSelectUser}
+                onReactExcuse={onReactExcuse}
+                reactionPendingFor={reactionPendingFor}
             />
             <EntryReporter
                 kind={kind}
@@ -709,6 +735,8 @@ function ViewportCanvas({
     onLayerReady,
     onSelectPhoto,
     onSelectUser,
+    onReactExcuse,
+    reactionPendingFor,
     onPullLever,
     gameInProgress,
     gameLocked,
@@ -831,6 +859,8 @@ function ViewportCanvas({
                             onLayerReady={onLayerReady ?? NOOP}
                             onSelectPhoto={world === activeTab ? onSelectPhoto : undefined}
                             onSelectUser={onSelectUser}
+                            onReactExcuse={world === activeTab ? onReactExcuse : undefined}
+                            reactionPendingFor={reactionPendingFor}
                             onPullLever={onPullLever}
                             gameInProgress={gameInProgress}
                             gameLocked={gameLocked}

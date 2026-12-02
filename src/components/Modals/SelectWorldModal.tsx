@@ -1,12 +1,14 @@
 import {Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo} from 'react';
 import {X, Beer, Waves, Moon} from 'lucide-react';
 import {motion} from 'framer-motion';
-import {useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {api} from '../../lib/api';
+import {toast} from '../../store/useToastStore';
 import {useGameEngine} from '../../hooks/useGameEngine';
 import {useGameUIStore} from '../../store/useGameUIStore';
 import {useDashboardActive} from '../../lib/dashboardActivity';
 import type {WorldsResponse} from '../../types/api';
+import type {ExcuseReactionState, ReactionId} from '../../types/reactions';
 import type {WorldTab} from '../../lib/worldResources';
 import {beginWorldOpen, endWorldOpen} from '../../lib/worldOpenState';
 import {blurFocusedDescendant} from '../../lib/focus';
@@ -110,6 +112,50 @@ export default function SelectWorldModal({
         },
         enabled: !!activeSquadId && !!activeBeerCallId,
     });
+
+    // 🍻 Réactions Piscine : le serveur applique lui-même « même = retire,
+    // autre = remplace » et renvoie l'état agrégé autoritaire.
+    const queryClient = useQueryClient();
+    const reactionMutation = useMutation({
+        mutationFn: async (variables: {
+            squadId: string;
+            beerCallId: string;
+            targetUserId: string;
+            reaction: ReactionId;
+        }) => {
+            const response = await api.post<ExcuseReactionState>(
+                `/squads/${variables.squadId}/beer-calls/${variables.beerCallId}/worlds/piscine/${encodeURIComponent(variables.targetUserId)}/reaction`,
+                {reaction: variables.reaction},
+            );
+            return response.data;
+        },
+        onSuccess: (state, variables) => {
+            queryClient.setQueryData<WorldsResponse['worlds']>(
+                ['worlds', variables.squadId, variables.beerCallId],
+                (previous) => {
+                    const piscine = previous?.piscine;
+                    if (!previous || !piscine) return previous;
+                    return {
+                        ...previous,
+                        piscine: {
+                            ...piscine,
+                            participants: piscine.participants.map((participant) => (
+                                (participant.user_id ?? participant.id) === variables.targetUserId
+                                    ? {...participant, reactions: state}
+                                    : participant
+                            )),
+                        },
+                    };
+                },
+            );
+        },
+        onError: () => {
+            toast.error('Réaction impossible', 'Ton vote n’a pas été enregistré.');
+        },
+    });
+    const reactionPendingFor = reactionMutation.isPending
+        ? reactionMutation.variables?.targetUserId ?? null
+        : null;
 
     // Ajustement pendant le rendu : le Canvas doit rester monté dès la première
     // donnée, même quand une nouvelle requête repasse par `undefined`.
@@ -392,6 +438,16 @@ export default function SelectWorldModal({
                             onLayerReady={markSceneReady}
                             onSelectPhoto={handleSelectPhoto}
                             onSelectUser={onSelectUser}
+                            onReactExcuse={(targetUserId, reaction) => {
+                                if (!activeSquadId || !activeBeerCallId) return;
+                                reactionMutation.mutate({
+                                    squadId: activeSquadId,
+                                    beerCallId: activeBeerCallId,
+                                    targetUserId,
+                                    reaction,
+                                });
+                            }}
+                            reactionPendingFor={reactionPendingFor}
                             onPullLever={handleStartGame}
                             gameInProgress={Boolean(gameState)}
                             gameLocked={isLocked}
