@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
-import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useInfiniteQuery, useMutation, useQueryClient} from '@tanstack/react-query';
 import {api} from '../lib/api';
 import type {
+    InvitationCandidate,
     InvitationCandidates,
     InvitationCreatePayload,
     InvitationResult,
@@ -18,22 +19,40 @@ const basePath = ({squadId, beerCallId}: InvitationScope) =>
 const candidatesKey = ({squadId, beerCallId}: InvitationScope, query: string) =>
     ['apero-invitations', squadId, beerCallId, query] as const;
 
+const EMPTY_PAGES: InvitationCandidates[] = [];
+
+const uniqueCandidates = (pages: InvitationCandidates[]): InvitationCandidate[] => {    const seen = new Set<number>();
+    const items: InvitationCandidate[] = [];
+    for (const page of pages) {
+        for (const item of page.items) {
+            if (seen.has(item.user_id)) continue;
+            seen.add(item.user_id);
+            items.push(item);
+        }
+    }
+    return items;
+};
+
 export function useInvitationCandidates(
-    {squadId, beerCallId}: InvitationScope,
+    scope: InvitationScope,
     query: string,
     enabled: boolean,
 ) {
     const normalized = query.trim();
-    const ready = enabled && Boolean(squadId && beerCallId) && normalized.length >= 3;
-    const result = useQuery({
-        queryKey: candidatesKey({squadId, beerCallId}, normalized),
-        queryFn: async ({signal}) => {
+    const ready = enabled && Boolean(scope.squadId && scope.beerCallId);
+    const queryClient = useQueryClient();
+
+    const result = useInfiniteQuery({
+        queryKey: candidatesKey(scope, normalized),
+        queryFn: async ({pageParam, signal}) => {
             const response = await api.get<InvitationCandidates>(
-                `${basePath({squadId, beerCallId})}/candidates`,
-                {params: {q: normalized}, signal},
+                `${basePath(scope)}/candidates`,
+                {params: {q: normalized, offset: pageParam}, signal},
             );
             return response.data;
         },
+        initialPageParam: 0,
+        getNextPageParam: (lastPage) => lastPage.next_offset ?? undefined,
         enabled: ready,
         retry: false,
         staleTime: 0,
@@ -42,13 +61,29 @@ export function useInvitationCandidates(
         refetchOnReconnect: true,
     });
 
+    const pages = result.data?.pages ?? EMPTY_PAGES;
+    const latest = pages.length > 0 ? pages[pages.length - 1] : undefined;
+    const items = uniqueCandidates(pages);
+
     const [expired, setExpired] = useState(false);
     const [windowEnded, setWindowEnded] = useState(false);
     const nudged = useRef('');
     const refetch = result.refetch;
 
+    // Une page plus récente dans un autre créneau ne doit pas être fusionnée :
+    // on repart de la page 0 plutôt que d'afficher un mélange incohérent.
     useEffect(() => {
-        const data = result.data;
+        if (pages.length < 2) return;
+        const first = pages[0].window_index;
+        if (pages.some((page) => page.window_index !== first)) {
+            void queryClient.resetQueries({
+                queryKey: ['apero-invitations', scope.squadId, scope.beerCallId, normalized],
+            });
+        }
+    }, [pages, queryClient, scope.squadId, scope.beerCallId, normalized]);
+
+    useEffect(() => {
+        const data = latest;
         if (!ready || !data) {
             const reset = window.setTimeout(() => {
                 setExpired(false);
@@ -58,8 +93,8 @@ export function useInvitationCandidates(
         }
         let cancelled = false;
         let timer: number | undefined;
-        // Ancrage unique à la réception : l'heure serveur avance ensuite avec le
-        // temps client écoulé, même si le cache a été rempli plusieurs secondes avant.
+        // Ancrage sur la réponse la plus fraîche (dernière page reçue) : charger
+        // une page suivante ne réancre pas l'heure d'une page plus ancienne.
         const anchorServer = Date.parse(data.server_now);
         const anchorClient = result.dataUpdatedAt > 0 ? result.dataUpdatedAt : Date.now();
         const evaluate = () => {
@@ -74,15 +109,12 @@ export function useInvitationCandidates(
             if (isExpired) return;
             const next = Math.min(windowEnd, aperoExpire) - serverNow;
             if (next > 0) {
-                // Réveil à l'échéance serveur (créneau 1 ou fermeture), puis revalidation.
                 timer = window.setTimeout(() => {
                     evaluate();
                     void refetch();
                 }, Math.min(Math.max(next, 250), 4 * 60 * 60 * 1000));
                 return;
             }
-            // Échéance déjà franchie : une seule relance par payload serveur, jamais
-            // une boucle à délai zéro. La réponse suivante fournit le créneau 1 ou 409.
             const marker = `${data.server_now}:${data.window_index}`;
             if (nudged.current === marker) return;
             nudged.current = marker;
@@ -96,9 +128,16 @@ export function useInvitationCandidates(
             cancelled = true;
             if (timer !== undefined) window.clearTimeout(timer);
         };
-    }, [ready, result.data, result.dataUpdatedAt, refetch]);
+    }, [ready, latest, result.dataUpdatedAt, refetch]);
 
-    return {...result, expired, windowEnded};
+    return {
+        ...result,
+        items,
+        windowIndex: latest?.window_index ?? null,
+        windowEndsAt: latest?.window_ends_at ?? null,
+        expired,
+        windowEnded,
+    };
 }
 
 export function useCreateInvitation({squadId, beerCallId}: InvitationScope) {

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState, type UIEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {motion, AnimatePresence} from 'framer-motion';
 import {isAxiosError} from 'axios';
@@ -135,7 +135,16 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
         return () => window.clearTimeout(timer);
     }, [rawQuery, isOpen]);
 
-    const invite = (candidate: InvitationCandidate) => {
+    const invite = async (candidate: InvitationCandidate) => {
+        if (blocked) return;
+        // Revalide les pages déjà chargées (droits, quota, créneau) avant l'envoi :
+        // le backend reste l'autorité finale.
+        try {
+            await candidates.refetch();
+        } catch {
+            setFeedback('Recherche indisponible. Réessaie quand la connexion revient.');
+            return;
+        }
         invitation.mutate(
             {recipient_id: candidate.user_id},
             {
@@ -145,8 +154,8 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                         : 'Invitation enregistrée'];
                     if (result.window_index === 1) {
                         parts.push('Limite atteinte pour cet apéro.');
-                    } else if (result.created && candidates.data?.window_index === 0) {
-                        parts.push(`Prochaine invitation possible après ${new Date(candidates.data.window_ends_at)
+                    } else if (result.created && candidates.windowIndex === 0 && candidates.windowEndsAt) {
+                        parts.push(`Prochaine invitation possible après ${new Date(candidates.windowEndsAt)
                             .toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})}.`);
                     }
                     setFeedback(parts.join(' '));
@@ -154,6 +163,19 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                 onError: (error) => setFeedback(invitationError(error)),
             },
         );
+    };
+
+    const loadNextPage = () => {
+        if (candidates.hasNextPage && !candidates.isFetchingNextPage) {
+            void candidates.fetchNextPage();
+        }
+    };
+
+    const onListScroll = (event: UIEvent<HTMLDivElement>) => {
+        const element = event.currentTarget;
+        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 32) {
+            loadNextPage();
+        }
     };
 
     const blocked = candidates.isFetching || candidates.isPaused || candidates.expired || candidates.windowEnded;
@@ -199,9 +221,9 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                                 ref={inputRef}
                                 value={rawQuery}
                                 onChange={(event) => setRawQuery(event.target.value)}
-                                placeholder="3 caractères minimum"
+                                placeholder="Rechercher un pseudo"
                                 autoComplete="off"
-                                className="w-full pl-9 pr-3 py-3 rounded-2xl bg-gray-50 border-2 border-transparent focus:border-amber-400 focus:outline-none font-bold text-sm"
+                                className="w-full pl-9 pr-3 py-3 rounded-2xl bg-gray-50 border-2 border-transparent focus:border-amber-400 focus:outline-none font-bold text-base"
                             />
                         </div>
                         {feedback && (
@@ -209,7 +231,7 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                                 {feedback}
                             </p>
                         )}
-                        <div className="flex-1 overflow-y-auto min-h-[120px]">
+                        <div className="flex-1 overflow-y-auto min-h-[120px]" onScroll={onListScroll}>
                             {candidates.expired && (
                                 <p role="status" className="text-xs font-bold text-gray-600 text-center py-6">
                                     Cet apéro est terminé.
@@ -220,10 +242,7 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                                     Mise à jour du créneau…
                                 </p>
                             )}
-                            {!candidates.expired && rawQuery.trim().length > 0 && rawQuery.trim().length < 3 && (
-                                <p className="text-xs text-gray-400 font-bold text-center py-6">Saisis au moins 3 caractères.</p>
-                            )}
-                            {!candidates.expired && query.length >= 3 && candidates.isPending && (
+                            {!candidates.expired && candidates.isPending && (
                                 <p className="text-xs text-gray-400 font-bold text-center py-6">Recherche…</p>
                             )}
                             {!candidates.expired && candidates.isPaused && (
@@ -231,23 +250,30 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                                     Réseau indisponible. La recherche reprendra à la reconnexion.
                                 </p>
                             )}
-                            {!candidates.expired && !candidates.isPaused && query.length >= 3 && candidates.isError && (
-                                <p role="alert" className="text-xs text-red-600 font-bold text-center py-6">
-                                    {candidatesError(candidates.error)}
-                                </p>
+                            {!candidates.expired && !candidates.isPaused && candidates.isError
+                                && candidates.items.length === 0 && (
+                                <div className="text-center py-6">
+                                    <p role="alert" className="text-xs text-red-600 font-bold mb-2">
+                                        {candidatesError(candidates.error)}
+                                    </p>
+                                    <button type="button" onClick={() => void candidates.refetch()}
+                                            className="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-gray-100 text-gray-700">
+                                        Réessayer
+                                    </button>
+                                </div>
                             )}
-                            {!candidates.expired && !candidates.isPaused && !candidates.isError && query.length >= 3
-                                && candidates.data && candidates.data.items.length === 0 && (
+                            {!candidates.expired && !candidates.isPaused && !candidates.isError
+                                && !candidates.isPending && candidates.items.length === 0 && (
                                 <p className="text-xs text-gray-400 font-bold text-center py-6">Aucun compte trouvé.</p>
                             )}
-                            {!candidates.expired && !candidates.isPaused && !candidates.isError && candidates.data?.items.map((candidate) => (
+                            {!candidates.expired && !candidates.isPaused && candidates.items.map((candidate) => (
                                 <div key={candidate.user_id}
                                      className="flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
                                     <span className="font-bold text-sm text-gray-800 truncate">{candidate.username}</span>
                                     <button
                                         type="button"
                                         disabled={!candidate.can_invite || invitation.isPending || blocked}
-                                        onClick={() => invite(candidate)}
+                                        onClick={() => void invite(candidate)}
                                         className="shrink-0 text-[10px] font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-amber-500 text-white disabled:bg-gray-200 disabled:text-gray-500 active:scale-95 transition-all"
                                     >
                                         {invitation.isPending && invitation.variables?.recipient_id === candidate.user_id
@@ -256,6 +282,29 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                                     </button>
                                 </div>
                             ))}
+                            {!candidates.expired && candidates.isFetchingNextPage && (
+                                <p className="text-xs text-gray-400 font-bold text-center py-3">Chargement…</p>
+                            )}
+                            {!candidates.expired && !candidates.isPaused && candidates.isError
+                                && candidates.items.length > 0 && !candidates.isFetchingNextPage && (
+                                <div className="text-center py-3">
+                                    <p role="alert" className="text-xs text-red-600 font-bold mb-2">
+                                        La suite n'a pas pu être chargée.
+                                    </p>
+                                    <button type="button" onClick={loadNextPage}
+                                            className="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-gray-100 text-gray-700">
+                                        Réessayer
+                                    </button>
+                                </div>
+                            )}
+                            {!candidates.expired && candidates.hasNextPage && !candidates.isFetchingNextPage && (
+                                <div className="text-center py-3">
+                                    <button type="button" onClick={loadNextPage}
+                                            className="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-xl bg-gray-100 text-gray-700">
+                                        Charger plus
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </motion.div>
                 </div>

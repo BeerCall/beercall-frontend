@@ -18,6 +18,7 @@ export interface InvitationCandidates {
     window_ends_at: string;
     apero_expires_at: string;
     items: InvitationCandidate[];
+    next_offset: number | null;
 }
 
 export interface InvitationCreatePayload {
