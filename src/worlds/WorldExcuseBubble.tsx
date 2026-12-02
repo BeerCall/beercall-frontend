@@ -67,7 +67,7 @@ export default function WorldExcuseBubble({excuse, username, reactions, onReact,
                 />
             </div>
             {pickerOpen && (
-                <div className="mt-1.5 flex justify-center">
+                <div className="mt-1.5 flex w-full justify-center">
                     <ReactionPicker
                         label={label}
                         onSelect={selectReaction}

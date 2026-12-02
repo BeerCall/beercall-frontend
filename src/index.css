@@ -91,8 +91,8 @@ input, textarea {
 @media (prefers-reduced-motion: no-preference) {
     @keyframes beerReactionPop {
         0% { transform: scale(1); }
-        40% { transform: scale(1.12) rotate(-2deg); }
-        70% { transform: scale(0.97) rotate(1deg); }
+        40% { transform: scale(1.08) rotate(-2deg); }
+        70% { transform: scale(0.98) rotate(1deg); }
         100% { transform: scale(1); }
     }
     @keyframes beerReactionClinkLeft {

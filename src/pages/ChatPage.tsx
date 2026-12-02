@@ -79,7 +79,12 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
             </div>
 
             {/* Bulle */}
-            <div className={`max-w-[70%] min-w-0 flex flex-col ${isOwn ? 'items-end' : 'items-start'} ${pickerOpen ? 'w-[240px] max-w-[240px]' : ''}`}>
+            <div
+                className={`min-w-0 flex flex-col ${isOwn ? 'items-end' : 'items-start'} ${pickerOpen ? '' : 'max-w-[70%]'}`}
+                style={pickerOpen
+                    ? {width: 'min(240px, calc(100vw - 5.75rem))', maxWidth: 'min(240px, calc(100vw - 5.75rem))'}
+                    : undefined}
+            >
                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-0.5 px-1">
                     {isOwn ? 'Toi' : (message.username || 'Squad')}
                 </span>
@@ -109,7 +114,7 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
                     />
                 </div>
                 {pickerOpen && (
-                    <div className="mt-1">
+                    <div className="mt-1 w-full min-w-0">
                         <ReactionPicker
                             label={label}
                             onSelect={selectReaction}
