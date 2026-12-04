@@ -129,10 +129,10 @@ test('R3 - excuse : rejeu exact operation_id sans second toggle', async ({reques
         const first = await fixtures.postExcuseReaction(
             request, session, squadId, fixture.aperoId, fixture.targetId, 'tchin', operationId,
         );
-        expect(first.status()).toBe(200);
         const firstBody = await first.json() as {counts: Record<string, number>; mine: string | null};
-        expect(firstBody.mine).toBe('tchin');
-        expect(firstBody.counts.tchin).toBe(1);
+        expect(first.status(), JSON.stringify(firstBody)).toBe(200);
+        expect(firstBody.mine, JSON.stringify(firstBody)).toBe('tchin');
+        expect(firstBody.counts.tchin, JSON.stringify(firstBody)).toBe(1);
 
         const replay = await fixtures.postExcuseReaction(
             request, session, squadId, fixture.aperoId, fixture.targetId, 'tchin', operationId,
@@ -170,7 +170,8 @@ test('R4 - excuse : une alerte max, pas de legacy, pas d auto-notification', asy
         const first = await fixtures.postExcuseReaction(
             request, session, squadId, target.aperoId, target.targetId, 'tchin', randomUUID(),
         );
-        expect(first.status()).toBe(200);
+        const firstBody = await first.json() as {counts: Record<string, number>; mine: string | null};
+        expect(first.status(), JSON.stringify(firstBody)).toBe(200);
         const second = await fixtures.postExcuseReaction(
             request, session, squadId, target.aperoId, target.targetId, 'pinte_dor', randomUUID(),
         );

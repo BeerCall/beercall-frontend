@@ -57,7 +57,7 @@ export default defineConfig({
         geolocation: { latitude: 48.8566, longitude: 2.3522 },
         permissions: ['geolocation', 'camera'],
         screenshot: 'only-on-failure',
-        trace: 'off',
+        trace: 'retain-on-failure',
         video: 'off',
         launchOptions: {
             args: [

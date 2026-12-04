@@ -74,6 +74,27 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
 
     useEffect(() => {
         if (!isOpen) return;
+        // La liste paginee peut desactiver/remplacer l'element focalise pendant
+        // un fetch : sans cela le focus tombe sur BODY. On le ramene dans la modale.
+        const onFocusOut = (event: FocusEvent) => {
+            const panel = panelRef.current;
+            if (!panel) return;
+            const next = event.relatedTarget as Node | null;
+            if (next && panel.contains(next)) return;
+            window.setTimeout(() => {
+                const currentPanel = panelRef.current;
+                if (!currentPanel) return;
+                if (!currentPanel.contains(document.activeElement)) {
+                    inputRef.current?.focus();
+                }
+            }, 0);
+        };
+        document.addEventListener('focusout', onFocusOut);
+        return () => document.removeEventListener('focusout', onFocusOut);
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) return;
         // Capture unique à l'ouverture : un re-rendu du parent (onClose recréé)
         // ne doit ni recapturer l'input interne ni voler le focus.
         openerRef.current = document.activeElement as HTMLElement | null;
