@@ -427,10 +427,7 @@ test('I6 — clavier, réseau, bascule de créneau et expiration dans la modale'
         await expect(candidateButton).toBeVisible({timeout: 15_000});
         for (let index = 0; index < 6; index += 1) {
             await page.keyboard.press('Tab');
-            const inside = await page.evaluate(() => {
-                const panel = document.querySelector('[role="dialog"]');
-                return panel ? panel.contains(document.activeElement) : false;
-            });
+            const inside = await dialog.evaluate((panel) => panel.contains(document.activeElement));
             expect(inside).toBe(true);
         }
         await page.keyboard.press('Shift+Tab');

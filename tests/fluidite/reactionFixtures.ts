@@ -251,16 +251,22 @@ from db.database import SessionLocal
 from models.realtime_event import RealtimeEvent
 db = SessionLocal()
 try:
-    rows = db.query(RealtimeEvent).filter(
-        RealtimeEvent.payload['kind'].astext == 'reaction_notify_v1',
-        RealtimeEvent.payload['target_kind'].astext == ${JSON.stringify(targetKind)},
-        RealtimeEvent.payload['target_ref'].astext == ${JSON.stringify(targetRef)},
-    ).order_by(RealtimeEvent.created_at).all()
-    print(json.dumps([
-        {'id': str(row.id), 'dispatched_at': row.dispatched_at.isoformat() if row.dispatched_at else None,
-         'target_ref': row.payload.get('target_ref')}
-        for row in rows
-    ]))
+    rows = db.query(RealtimeEvent).order_by(RealtimeEvent.created_at).all()
+    matched = []
+    for row in rows:
+        payload = row.payload if isinstance(row.payload, dict) else {}
+        if payload.get('kind') != 'reaction_notify_v1':
+            continue
+        if payload.get('target_kind') != ${JSON.stringify(targetKind)}:
+            continue
+        if payload.get('target_ref') != ${JSON.stringify(targetRef)}:
+            continue
+        matched.append({
+            'id': str(row.id),
+            'dispatched_at': row.dispatched_at.isoformat() if row.dispatched_at else None,
+            'target_ref': payload.get('target_ref'),
+        })
+    print(json.dumps(matched))
 finally:
     db.close()
 `);
@@ -306,12 +312,18 @@ try:
                                 status=ParticipationStatus.JOINED, photo_path=None))
     participant = db.query(AperoParticipant).filter(
         AperoParticipant.apero_id == apero.id,
+        AperoParticipant.status == ParticipationStatus.DECLINED,
         AperoParticipant.excuse == ${JSON.stringify(excuse)},
-    ).first()
+    ).order_by(AperoParticipant.id).first()
     if participant is None:
-        participant = db.query(AperoParticipant).filter(AperoParticipant.apero_id == apero.id).first()
+        participant = db.query(AperoParticipant).filter(
+            AperoParticipant.apero_id == apero.id,
+            AperoParticipant.status == ParticipationStatus.DECLINED,
+            AperoParticipant.excuse.isnot(None),
+            AperoParticipant.excuse != '',
+        ).order_by(AperoParticipant.id).first()
     if participant is None:
-        raise RuntimeError('Aucun participant pour la Piscine')
+        raise RuntimeError('Aucun participant DECLINED avec excuse pour la Piscine')
     reactor = db.query(User).filter(User.username == 'FluiditeDemo').one()
     existing = db.query(AperoExcuseReaction).filter(
         AperoExcuseReaction.participant_id == participant.id,
@@ -342,11 +354,15 @@ from models.apero import Apero, AperoParticipant
 from models.apero_excuse_reaction import AperoExcuseReaction
 db = SessionLocal()
 try:
-    for ref in ${JSON.stringify(options.chatRefs)} + ${JSON.stringify(options.excuseRefs)}:
-        db.query(RealtimeEvent).filter(RealtimeEvent.payload['target_ref'].astext == ref).delete(synchronize_session=False)
-    if ${JSON.stringify(options.actorIds)}:
-        db.query(ReactionNotificationLedger).filter(ReactionNotificationLedger.actor_id.in_(${JSON.stringify(options.actorIds)})).delete(synchronize_session=False)
-        db.query(ReactionOperation).filter(ReactionOperation.actor_id.in_(${JSON.stringify(options.actorIds)})).delete(synchronize_session=False)
+    refs = set(${JSON.stringify(options.chatRefs)} + ${JSON.stringify(options.excuseRefs)})
+    for row in db.query(RealtimeEvent).all():
+        payload = row.payload if isinstance(row.payload, dict) else {}
+        if payload.get('target_ref') in refs:
+            db.delete(row)
+    actors = ${JSON.stringify(options.actorIds)}
+    if actors:
+        db.query(ReactionNotificationLedger).filter(ReactionNotificationLedger.actor_id.in_(actors)).delete(synchronize_session=False)
+        db.query(ReactionOperation).filter(ReactionOperation.actor_id.in_(actors)).delete(synchronize_session=False)
     for apero_id in ${JSON.stringify(options.aperoIds)}:
         participant_ids = [row[0] for row in db.query(AperoParticipant.id).filter(AperoParticipant.apero_id == apero_id).all()]
         if participant_ids:
