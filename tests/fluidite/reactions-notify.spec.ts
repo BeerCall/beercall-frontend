@@ -179,10 +179,13 @@ test('R4 - excuse : une alerte max, pas de legacy, pas d auto-notification', asy
         expect(fixtures.ledgerCount(actorId, 'excuse', targetRef)).toBe(1);
         expect(fixtures.reactionEvents('excuse', targetRef)).toHaveLength(1);
 
+        fixtures.seedLegacyExcuseReaction(legacy.participantId, actorId);
         const legacyResponse = await fixtures.postExcuseReaction(
             request, session, squadId, legacy.aperoId, legacy.targetId, 'cul_sec', randomUUID(),
         );
-        expect(legacyResponse.status()).toBe(200);
+        const legacyBody = await legacyResponse.json() as {counts: Record<string, number>; mine: string | null};
+        expect(legacyResponse.status(), JSON.stringify(legacyBody)).toBe(200);
+        expect(legacyBody.mine, JSON.stringify(legacyBody)).toBeNull();
         expect(fixtures.ledgerCount(actorId, 'excuse', legacyRef)).toBe(0);
         expect(fixtures.reactionEvents('excuse', legacyRef)).toHaveLength(0);
 
