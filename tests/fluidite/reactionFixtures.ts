@@ -363,3 +363,44 @@ finally:
 export function chatTargetRef(squadId: number, messageId: string): string {
     return `global:${squadId}:${messageId}`;
 }
+
+export function beerCallMessagePath(squadId: number, aperoId: number, messageId: string): string {
+    return `squads/${squadId}/beer-calls/bc_${aperoId}/messages/${messageId}`;
+}
+
+export function beerCallTargetRef(squadId: number, aperoId: number, messageId: string): string {
+    return `bc:${squadId}:${aperoId}:${messageId}`;
+}
+
+export async function seedBeerCallMessage(
+    squadId: number,
+    aperoId: number,
+    messageId: string,
+    seed: ChatMessageSeed,
+): Promise<void> {
+    await rtdbPut(beerCallMessagePath(squadId, aperoId, messageId), {
+        text: seed.text,
+        userId: seed.authorId,
+        username: seed.authorUsername,
+        timestamp: Date.now(),
+        ...(seed.reactions ? {reactions: seed.reactions} : {}),
+    });
+}
+
+export async function clearBeerCallMessage(squadId: number, aperoId: number, messageId: string): Promise<void> {
+    await rtdbDelete(beerCallMessagePath(squadId, aperoId, messageId));
+}
+
+export async function postBeerCallChatNotify(
+    request: APIRequestContext,
+    accessToken: string,
+    squadId: number,
+    beerCallId: string,
+    messageId: string,
+    reaction: string,
+) {
+    return request.post(
+        `/api/squads/${squadId}/beer-calls/${beerCallId}/messages/${messageId}/reaction-notify`,
+        {headers: {Authorization: `Bearer ${accessToken}`}, data: {reaction_id: reaction}},
+    );
+}

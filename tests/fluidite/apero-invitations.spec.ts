@@ -301,11 +301,16 @@ test('I4 — permissions, payload strict, parsing bc, recherche et accès privé
         const search = async (q: string) => request.get(`${requestPath(aperoId)}/candidates`, {
             headers: {Authorization: `Bearer ${ownerToken}`}, params: {q},
         });
-        expect((await search('ab')).status()).toBe(422);
+        const short = await search('ab');
+        expect(short.status()).toBe(200);
+        const shortPayload = await short.json() as {items: Array<Record<string, unknown>>; next_offset: number | null};
+        expect(shortPayload.items.length).toBeLessThanOrEqual(20);
+        expect((await search('x'.repeat(33))).status()).toBe(422);
         const matches = await search(prefix);
         expect(matches.status()).toBe(200);
-        const payload = await matches.json() as {items: Array<Record<string, unknown>>};
+        const payload = await matches.json() as {items: Array<Record<string, unknown>>; next_offset: number | null};
         expect(payload.items).toHaveLength(20);
+        expect(payload.next_offset).toBe(20);
         for (const item of payload.items) {
             expect(Object.keys(item).sort()).toEqual([
                 'can_invite', 'next_invitable_at', 'reason', 'user_id', 'username',
@@ -418,7 +423,8 @@ test('I6 — clavier, réseau, bascule de créneau et expiration dans la modale'
         await loginAs(page, request, OWNER);
         const {dialog, opener} = await openInvitationModal(page, longLabel);
         await dialog.getByLabel('Rechercher un pseudo').fill(target);
-        await expect(dialog.getByRole('button', {name: 'Inviter'})).toBeVisible({timeout: 15_000});
+        const candidateButton = dialog.getByText(target, {exact: true}).locator('..').getByRole('button', {name: 'Inviter'});
+        await expect(candidateButton).toBeVisible({timeout: 15_000});
         for (let index = 0; index < 6; index += 1) {
             await page.keyboard.press('Tab');
             const inside = await page.evaluate(() => {

@@ -198,3 +198,53 @@ test('R4 - excuse : une alerte max, pas de legacy, pas d auto-notification', asy
         });
     }
 });
+
+test('R7 - chat beer-call : route dediee, 403/404/422 et alerte unique', async ({request}) => {
+    test.setTimeout(120_000);
+    const session = await notifications.accessToken(request, ACTOR);
+    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const actorId = fixtures.userId(ACTOR);
+    const authorId = fixtures.userId(AUTHOR);
+    const apero = notifications.createDiscussionApero(`E2E R7 ${Date.now().toString(36)}`, AUTHOR);
+    const messageId = `e2e-r7-${Date.now().toString(36)}`;
+    const ref = fixtures.beerCallTargetRef(squadId, apero.aperoId, messageId);
+    try {
+        await fixtures.seedBeerCallMessage(squadId, apero.aperoId, messageId, {
+            authorId,
+            authorUsername: AUTHOR,
+            text: 'E2E R7 beer call',
+            reactions: {[String(actorId)]: 'tchin'},
+        });
+        const queued = await fixtures.postBeerCallChatNotify(
+            request, session, squadId, `bc_${apero.aperoId}`, messageId, 'tchin',
+        );
+        expect(queued.status()).toBe(202);
+        expect((await queued.json() as {status: string}).status).toBe('queued');
+        expect(fixtures.ledgerCount(actorId, 'chat_message', ref)).toBe(1);
+        expect(fixtures.reactionEvents('chat_message', ref)).toHaveLength(1);
+
+        const missing = await fixtures.postBeerCallChatNotify(
+            request, session, squadId, 'bc_999999', messageId, 'tchin',
+        );
+        expect(missing.status()).toBe(404);
+        const invalid = await fixtures.postBeerCallChatNotify(
+            request, session, squadId, 'bad', messageId, 'tchin',
+        );
+        expect(invalid.status()).toBe(422);
+        const outsider = await fixtures.postBeerCallChatNotify(
+            request, session, 999999, `bc_${apero.aperoId}`, messageId, 'tchin',
+        );
+        expect(outsider.status()).toBe(403);
+        const legacy = await fixtures.postBeerCallChatNotify(
+            request, session, squadId, `bc_${apero.aperoId}`, messageId, 'cul_sec',
+        );
+        expect(legacy.status()).toBe(422);
+    } finally {
+        await fixtures.clearBeerCallMessage(squadId, apero.aperoId, messageId);
+        fixtures.cleanupReactions({
+            actorIds: [actorId], chatRefs: [ref], excuseRefs: [], aperoIds: [],
+        });
+        await notifications.cleanupDiscussionFixtures([apero.aperoId], [apero.photoPath], []);
+    }
+});
+

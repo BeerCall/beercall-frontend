@@ -45,6 +45,7 @@ export default defineConfig({
     ],
     use: {
         baseURL: parsedUrl.origin,
+        ignoreHTTPSErrors: true,
         viewport: { width: 428, height: 727 },
         // Keep the same mobile CSS viewport and interactions without rendering
         // nine physical pixels per CSS pixel on the qualification PC.
@@ -61,6 +62,7 @@ export default defineConfig({
         launchOptions: {
             args: [
                 '--disable-web-security',
+                '--ignore-certificate-errors',
                 '--no-sandbox',
                 '--disable-dev-shm-usage',
                 '--use-fake-device-for-media-stream',
