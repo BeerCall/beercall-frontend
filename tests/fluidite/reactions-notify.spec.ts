@@ -76,11 +76,13 @@ test('R2 - chat notify : une seule alerte par acteur et par message', async ({re
             authorId,
             authorUsername: AUTHOR,
             text: 'E2E R2',
-            reactions: {[String(actorId)]: 'tchin'},
         });
+        await fixtures.rtdbPut(`${fixtures.chatMessagePath(squadId, messageId)}/reactions/${actorId}`, 'tchin');
+        const rtdbMessage = await fixtures.rtdbGet(fixtures.chatMessagePath(squadId, messageId));
         const first = await fixtures.postChatNotify(request, session, squadId, messageId, 'tchin');
-        expect(first.status()).toBe(202);
-        expect((await first.json() as {status: string}).status).toBe('queued');
+        const firstBody = await first.json() as {status: string};
+        expect(first.status(), JSON.stringify({rtdbMessage, firstBody})).toBe(202);
+        expect(firstBody.status, JSON.stringify({rtdbMessage, firstBody})).toBe('queued');
 
         const [event] = fixtures.reactionEvents('chat_message', ref);
         expect(event).toBeDefined();
@@ -213,13 +215,15 @@ test('R7 - chat beer-call : route dediee, 403/404/422 et alerte unique', async (
             authorId,
             authorUsername: AUTHOR,
             text: 'E2E R7 beer call',
-            reactions: {[String(actorId)]: 'tchin'},
         });
+        await fixtures.rtdbPut(`${fixtures.beerCallMessagePath(squadId, apero.aperoId, messageId)}/reactions/${actorId}`, 'tchin');
+        const rtdbMessage = await fixtures.rtdbGet(fixtures.beerCallMessagePath(squadId, apero.aperoId, messageId));
         const queued = await fixtures.postBeerCallChatNotify(
             request, session, squadId, `bc_${apero.aperoId}`, messageId, 'tchin',
         );
-        expect(queued.status()).toBe(202);
-        expect((await queued.json() as {status: string}).status).toBe('queued');
+        const queuedBody = await queued.json() as {status: string};
+        expect(queued.status(), JSON.stringify({rtdbMessage, queuedBody})).toBe(202);
+        expect(queuedBody.status, JSON.stringify({rtdbMessage, queuedBody})).toBe('queued');
         expect(fixtures.ledgerCount(actorId, 'chat_message', ref)).toBe(1);
         expect(fixtures.reactionEvents('chat_message', ref)).toHaveLength(1);
 

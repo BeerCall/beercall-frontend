@@ -57,7 +57,7 @@ export async function squadIdByInvite(
 export async function rtdbPut(path: string, value: unknown): Promise<void> {
     const response = await fetch(
         `${RTDB_URL}/${path}.json?ns=${RTDB_NAMESPACE}&access_token=owner`,
-        {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(value)},
+        {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(value), signal: AbortSignal.timeout(5000)},
     );
     if (!response.ok) throw new Error(`RTDB PUT ${response.status}`);
 }
@@ -65,6 +65,7 @@ export async function rtdbPut(path: string, value: unknown): Promise<void> {
 export async function rtdbGet<T>(path: string): Promise<T | null> {
     const response = await fetch(
         `${RTDB_URL}/${path}.json?ns=${RTDB_NAMESPACE}&access_token=owner`,
+        {signal: AbortSignal.timeout(5000)},
     );
     if (!response.ok) throw new Error(`RTDB GET ${response.status}`);
     return await response.json() as T | null;
@@ -73,7 +74,7 @@ export async function rtdbGet<T>(path: string): Promise<T | null> {
 export async function rtdbDelete(path: string): Promise<void> {
     const response = await fetch(
         `${RTDB_URL}/${path}.json?ns=${RTDB_NAMESPACE}&access_token=owner`,
-        {method: 'DELETE'},
+        {method: 'DELETE', signal: AbortSignal.timeout(5000)},
     );
     if (!response.ok) throw new Error(`RTDB DELETE ${response.status}`);
 }
@@ -255,7 +256,7 @@ try:
     matched = []
     for row in rows:
         payload = row.payload if isinstance(row.payload, dict) else {}
-        if payload.get('kind') != 'reaction_notify_v1':
+        if payload.get('push_kind') != 'reaction_notify_v1':
             continue
         if payload.get('target_kind') != ${JSON.stringify(targetKind)}:
             continue
