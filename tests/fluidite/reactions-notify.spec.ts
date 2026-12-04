@@ -1,0 +1,200 @@
+import {randomUUID} from 'node:crypto';
+import {test, expect} from './base';
+import * as notifications from './notificationFixtures';
+import * as fixtures from './reactionFixtures';
+
+const ACTOR = 'FluiditeDemo';
+const AUTHOR = 'FluiditeUser_2';
+
+function token(label: string): string {
+    return `e2e-reaction-${label}-${Date.now().toString(36)}`;
+}
+
+test('R1 - chat notify : 503 transport local puis refus sans effet de bord', async ({request}) => {
+    test.setTimeout(120_000);
+    const session = await notifications.accessToken(request, ACTOR);
+    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const actorId = fixtures.userId(ACTOR);
+    const authorId = fixtures.userId(AUTHOR);
+    const messageId = `e2e-r1-${Date.now().toString(36)}`;
+    const ref = fixtures.chatTargetRef(squadId, messageId);
+    let stopped = false;
+    try {
+        await fixtures.seedChatMessage(squadId, messageId, {
+            authorId,
+            authorUsername: AUTHOR,
+            text: 'E2E R1',
+            reactions: {[String(actorId)]: 'tchin'},
+        });
+        await fixtures.stopFirebase();
+        stopped = true;
+        const unavailable = await fixtures.postChatNotify(
+            request, session, squadId, messageId, 'tchin',
+        );
+        expect(unavailable.status()).toBe(503);
+        expect(fixtures.ledgerCount(actorId, 'chat_message', ref)).toBe(0);
+        expect(fixtures.reactionEvents('chat_message', ref)).toHaveLength(0);
+
+        await fixtures.startFirebase();
+        stopped = false;
+
+        const unknown = await fixtures.postChatNotify(request, session, squadId, messageId, 'inconnue');
+        expect(unknown.status()).toBe(422);
+        const legacy = await fixtures.postChatNotify(request, session, squadId, messageId, 'cul_sec');
+        expect(legacy.status()).toBe(422);
+        const badId = await fixtures.postChatNotify(request, session, squadId, 'bad.id', 'tchin');
+        expect(badId.status()).toBe(422);
+        const outsider = await fixtures.postChatNotify(request, session, 999999, messageId, 'tchin');
+        expect(outsider.status()).toBe(403);
+
+        expect(fixtures.ledgerCount(actorId, 'chat_message', ref)).toBe(0);
+        expect(fixtures.reactionEvents('chat_message', ref)).toHaveLength(0);
+    } finally {
+        if (stopped) await fixtures.startFirebase();
+        await fixtures.clearChatMessage(squadId, messageId);
+        fixtures.cleanupReactions({
+            actorIds: [actorId], chatRefs: [ref], excuseRefs: [], aperoIds: [],
+        });
+    }
+});
+
+test('R2 - chat notify : une seule alerte par acteur et par message', async ({request}) => {
+    test.setTimeout(180_000);
+    const session = await notifications.accessToken(request, ACTOR);
+    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const actorId = fixtures.userId(ACTOR);
+    const authorId = fixtures.userId(AUTHOR);
+    const messageId = `e2e-r2-${Date.now().toString(36)}`;
+    const selfId = `e2e-r2-self-${Date.now().toString(36)}`;
+    const ref = fixtures.chatTargetRef(squadId, messageId);
+    const selfRef = fixtures.chatTargetRef(squadId, selfId);
+    const pushToken = token('r2');
+    const users = notifications.snapshotUsers([AUTHOR]);
+    try {
+        notifications.setPushTokens({[AUTHOR]: pushToken});
+        await fixtures.seedChatMessage(squadId, messageId, {
+            authorId,
+            authorUsername: AUTHOR,
+            text: 'E2E R2',
+            reactions: {[String(actorId)]: 'tchin'},
+        });
+        const first = await fixtures.postChatNotify(request, session, squadId, messageId, 'tchin');
+        expect(first.status()).toBe(202);
+        expect((await first.json() as {status: string}).status).toBe('queued');
+
+        const [event] = fixtures.reactionEvents('chat_message', ref);
+        expect(event).toBeDefined();
+        await notifications.waitForRecords((records) =>
+            records.some((record) => record.event_id === event.id && record.token === pushToken));
+
+        await fixtures.rtdbPut(`${fixtures.chatMessagePath(squadId, messageId)}/reactions/${actorId}`, 'pinte_dor');
+        const second = await fixtures.postChatNotify(request, session, squadId, messageId, 'pinte_dor');
+        expect(second.status()).toBe(202);
+        expect((await second.json() as {status: string}).status).toBe('ignored');
+        expect(fixtures.ledgerCount(actorId, 'chat_message', ref)).toBe(1);
+        expect(fixtures.reactionEvents('chat_message', ref)).toHaveLength(1);
+
+        await fixtures.seedChatMessage(squadId, selfId, {
+            authorId: actorId,
+            authorUsername: ACTOR,
+            text: 'E2E R2 self',
+            reactions: {[String(actorId)]: 'tchin'},
+        });
+        const self = await fixtures.postChatNotify(request, session, squadId, selfId, 'tchin');
+        expect(self.status()).toBe(202);
+        expect((await self.json() as {status: string}).status).toBe('ignored');
+        expect(fixtures.ledgerCount(actorId, 'chat_message', selfRef)).toBe(0);
+        expect(fixtures.reactionEvents('chat_message', selfRef)).toHaveLength(0);
+    } finally {
+        notifications.restoreUsers(users);
+        await fixtures.clearChatMessage(squadId, messageId);
+        await fixtures.clearChatMessage(squadId, selfId);
+        fixtures.cleanupReactions({
+            actorIds: [actorId], chatRefs: [ref, selfRef], excuseRefs: [], aperoIds: [],
+        });
+    }
+});
+
+test('R3 - excuse : rejeu exact operation_id sans second toggle', async ({request}) => {
+    test.setTimeout(120_000);
+    const session = await notifications.accessToken(request, ACTOR);
+    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const actorId = fixtures.userId(ACTOR);
+    const fixture = fixtures.createExcuseFixture(squadId, ACTOR, 'FluiditeUser_3');
+    const ref = String(fixture.participantId);
+    const operationId = randomUUID();
+    try {
+        const first = await fixtures.postExcuseReaction(
+            request, session, squadId, fixture.aperoId, fixture.targetId, 'tchin', operationId,
+        );
+        expect(first.status()).toBe(200);
+        const firstBody = await first.json() as {counts: Record<string, number>; mine: string | null};
+        expect(firstBody.mine).toBe('tchin');
+        expect(firstBody.counts.tchin).toBe(1);
+
+        const replay = await fixtures.postExcuseReaction(
+            request, session, squadId, fixture.aperoId, fixture.targetId, 'tchin', operationId,
+        );
+        expect(replay.status()).toBe(200);
+        expect(await replay.json()).toEqual(firstBody);
+
+        const conflict = await fixtures.postExcuseReaction(
+            request, session, squadId, fixture.aperoId, fixture.targetId, 'pinte_dor', operationId,
+        );
+        expect(conflict.status()).toBe(400);
+
+        expect(fixtures.operationCount(actorId)).toBe(1);
+        expect(fixtures.ledgerCount(actorId, 'excuse', ref)).toBe(1);
+        expect(fixtures.reactionEvents('excuse', ref)).toHaveLength(1);
+    } finally {
+        fixtures.cleanupReactions({
+            actorIds: [actorId], chatRefs: [], excuseRefs: [ref], aperoIds: [fixture.aperoId],
+        });
+    }
+});
+
+test('R4 - excuse : une alerte max, pas de legacy, pas d auto-notification', async ({request}) => {
+    test.setTimeout(120_000);
+    const session = await notifications.accessToken(request, ACTOR);
+    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const actorId = fixtures.userId(ACTOR);
+    const target = fixtures.createExcuseFixture(squadId, ACTOR, 'FluiditeUser_4');
+    const legacy = fixtures.createExcuseFixture(squadId, ACTOR, 'FluiditeUser_5');
+    const own = fixtures.createExcuseFixture(squadId, 'FluiditeUser_6', ACTOR);
+    const targetRef = String(target.participantId);
+    const legacyRef = String(legacy.participantId);
+    const ownRef = String(own.participantId);
+    try {
+        const first = await fixtures.postExcuseReaction(
+            request, session, squadId, target.aperoId, target.targetId, 'tchin', randomUUID(),
+        );
+        expect(first.status()).toBe(200);
+        const second = await fixtures.postExcuseReaction(
+            request, session, squadId, target.aperoId, target.targetId, 'pinte_dor', randomUUID(),
+        );
+        expect(second.status()).toBe(200);
+        expect(fixtures.ledgerCount(actorId, 'excuse', targetRef)).toBe(1);
+        expect(fixtures.reactionEvents('excuse', targetRef)).toHaveLength(1);
+
+        const legacyResponse = await fixtures.postExcuseReaction(
+            request, session, squadId, legacy.aperoId, legacy.targetId, 'cul_sec', randomUUID(),
+        );
+        expect(legacyResponse.status()).toBe(200);
+        expect(fixtures.ledgerCount(actorId, 'excuse', legacyRef)).toBe(0);
+        expect(fixtures.reactionEvents('excuse', legacyRef)).toHaveLength(0);
+
+        const self = await fixtures.postExcuseReaction(
+            request, session, squadId, own.aperoId, own.targetId, 'tchin', randomUUID(),
+        );
+        expect(self.status()).toBe(200);
+        expect(fixtures.ledgerCount(actorId, 'excuse', ownRef)).toBe(0);
+        expect(fixtures.reactionEvents('excuse', ownRef)).toHaveLength(0);
+    } finally {
+        fixtures.cleanupReactions({
+            actorIds: [actorId],
+            chatRefs: [],
+            excuseRefs: [targetRef, legacyRef, ownRef],
+            aperoIds: [target.aperoId, legacy.aperoId, own.aperoId],
+        });
+    }
+});
