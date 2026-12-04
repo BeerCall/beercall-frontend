@@ -13,7 +13,7 @@ function token(label: string): string {
 test('R1 - chat notify : 503 transport local puis refus sans effet de bord', async ({request}) => {
     test.setTimeout(120_000);
     const session = await notifications.accessToken(request, ACTOR);
-    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const squadId = notifications.SQUAD_ID;
     const actorId = fixtures.userId(ACTOR);
     const authorId = fixtures.userId(AUTHOR);
     const messageId = `e2e-r1-${Date.now().toString(36)}`;
@@ -61,7 +61,7 @@ test('R1 - chat notify : 503 transport local puis refus sans effet de bord', asy
 test('R2 - chat notify : une seule alerte par acteur et par message', async ({request}) => {
     test.setTimeout(180_000);
     const session = await notifications.accessToken(request, ACTOR);
-    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const squadId = notifications.SQUAD_ID;
     const actorId = fixtures.userId(ACTOR);
     const authorId = fixtures.userId(AUTHOR);
     const messageId = `e2e-r2-${Date.now().toString(36)}`;
@@ -118,7 +118,7 @@ test('R2 - chat notify : une seule alerte par acteur et par message', async ({re
 test('R3 - excuse : rejeu exact operation_id sans second toggle', async ({request}) => {
     test.setTimeout(120_000);
     const session = await notifications.accessToken(request, ACTOR);
-    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const squadId = notifications.SQUAD_ID;
     const actorId = fixtures.userId(ACTOR);
     const fixture = fixtures.createExcuseFixture(squadId, ACTOR, 'FluiditeUser_3');
     const ref = String(fixture.participantId);
@@ -156,7 +156,7 @@ test('R3 - excuse : rejeu exact operation_id sans second toggle', async ({reques
 test('R4 - excuse : une alerte max, pas de legacy, pas d auto-notification', async ({request}) => {
     test.setTimeout(120_000);
     const session = await notifications.accessToken(request, ACTOR);
-    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const squadId = notifications.SQUAD_ID;
     const actorId = fixtures.userId(ACTOR);
     const target = fixtures.createExcuseFixture(squadId, ACTOR, 'FluiditeUser_4');
     const legacy = fixtures.createExcuseFixture(squadId, ACTOR, 'FluiditeUser_5');
@@ -202,7 +202,7 @@ test('R4 - excuse : une alerte max, pas de legacy, pas d auto-notification', asy
 test('R7 - chat beer-call : route dediee, 403/404/422 et alerte unique', async ({request}) => {
     test.setTimeout(120_000);
     const session = await notifications.accessToken(request, ACTOR);
-    const squadId = await fixtures.squadIdByInvite(request, session, 'FLUID50');
+    const squadId = notifications.SQUAD_ID;
     const actorId = fixtures.userId(ACTOR);
     const authorId = fixtures.userId(AUTHOR);
     const apero = notifications.createDiscussionApero(`E2E R7 ${Date.now().toString(36)}`, AUTHOR);

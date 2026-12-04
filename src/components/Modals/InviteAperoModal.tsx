@@ -59,12 +59,18 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
     const candidates = useInvitationCandidates({squadId, beerCallId}, query, isOpen);
     const invitation = useCreateInvitation({squadId, beerCallId});
 
+    // Le parent peut recréer onClose à chaque rendu : garder le callback stable
+    // évite de réinstaller le piège de focus pendant la saisie/pagination.
+    const onCloseRef = useRef(onClose);
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
     const close = useCallback(() => {
         setRawQuery('');
         setQuery('');
         setFeedback(null);
-        onClose();
-    }, [onClose]);
+        onCloseRef.current();
+    }, []);
 
     useEffect(() => {
         if (!isOpen) return;

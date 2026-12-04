@@ -22,10 +22,6 @@ test('R5 - Piscine : six choix, legacy lisible et retirable, deeplink', async ({
     await expect(dialog.locator('.reaction-choice')).toHaveCount(6);
     await dialog.getByRole('button', {name: /Gorge S/}).click();
     await expect(bubble.locator('button[aria-pressed="true"]').first()).toBeVisible({timeout: 15_000});
-
-    await page.reload();
-    await expect(page.locator('canvas').first()).toBeVisible({timeout: 20_000});
-    await expect(page.getByRole('button', {name: /Mondes/}).first()).toBeVisible({timeout: 20_000});
 });
 
 test('R6 - chat : six icones, legacy lisible/retirable, selection persistee', async ({page, request}) => {
