@@ -7,7 +7,9 @@ const ACTOR = 'FluiditeDemo';
 const AUTHOR = 'FluiditeUser_2';
 
 function token(label: string): string {
-    return `e2e-reaction-${label}-${Date.now().toString(36)}`;
+    // Le transport E2E n'accepte que les jetons `e2e-notification-…`
+    // (services/e2e_push_transport.py TOKEN_RE).
+    return `e2e-notification-reaction-${label}-${Date.now().toString(36)}`;
 }
 
 test('R1 - chat notify : 503 transport local puis refus sans effet de bord', async ({request}) => {
@@ -125,7 +127,10 @@ test('R3 - excuse : rejeu exact operation_id sans second toggle', async ({reques
     const fixture = fixtures.createExcuseFixture(squadId, ACTOR, 'FluiditeUser_3');
     const ref = String(fixture.participantId);
     const operationId = randomUUID();
+    const pushToken = token('r3');
+    const users = notifications.snapshotUsers(['FluiditeUser_3']);
     try {
+        notifications.setPushTokens({FluiditeUser_3: pushToken});
         const first = await fixtures.postExcuseReaction(
             request, session, squadId, fixture.aperoId, fixture.targetId, 'tchin', operationId,
         );
@@ -133,6 +138,12 @@ test('R3 - excuse : rejeu exact operation_id sans second toggle', async ({reques
         expect(first.status(), JSON.stringify(firstBody)).toBe(200);
         expect(firstBody.mine, JSON.stringify(firstBody)).toBe('tchin');
         expect(firstBody.counts.tchin, JSON.stringify(firstBody)).toBe(1);
+
+        // L'auteur de l'excuse reçoit réellement l'alerte (enveloppe valide de bout en bout).
+        const [excuseEvent] = fixtures.reactionEvents('excuse', ref);
+        expect(excuseEvent).toBeDefined();
+        await notifications.waitForRecords((records) =>
+            records.some((record) => record.event_id === excuseEvent.id && record.token === pushToken));
 
         const replay = await fixtures.postExcuseReaction(
             request, session, squadId, fixture.aperoId, fixture.targetId, 'tchin', operationId,
@@ -149,6 +160,7 @@ test('R3 - excuse : rejeu exact operation_id sans second toggle', async ({reques
         expect(fixtures.ledgerCount(actorId, 'excuse', ref)).toBe(1);
         expect(fixtures.reactionEvents('excuse', ref)).toHaveLength(1);
     } finally {
+        notifications.restoreUsers(users);
         fixtures.cleanupReactions({
             actorIds: [actorId], chatRefs: [], excuseRefs: [ref], aperoIds: [fixture.aperoId],
         });

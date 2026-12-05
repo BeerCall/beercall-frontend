@@ -7,23 +7,35 @@ test('R5 - Piscine : six choix, legacy lisible et retirable, deeplink', async ({
     const session = await loginAs(page, request, 'FluiditeDemo');
     const squadId = await fixtures.squadIdByInvite(request, session.accessToken, 'FLUID40');
     const seeded = fixtures.seedLegacyOnReferenceApero(squadId, 'E2E excuse reactions');
-    await page.goto(`/squad/${squadId}`);
-    await expect(page.locator('canvas').first()).toBeVisible({timeout: 20_000});
-    await page.getByRole('button', {name: /Mondes/}).first().click();
-    await expect(page.getByRole('heading', {name: 'Les 3 Mondes'})).toBeVisible({timeout: 20_000});
-    await page.locator('button[data-world-tab="piscine"]').click();
-    const bubble = page.locator('[data-world-excuse]').filter({hasText: seeded.excuse});
-    await expect(bubble).toBeVisible({timeout: 30_000});
-    await expect(bubble.locator('[aria-label*="Cul-Sec (ancien)"]')).toBeVisible({timeout: 20_000});
+    try {
+        await page.goto(`/squad/${squadId}`);
+        await expect(page.locator('canvas').first()).toBeVisible({timeout: 20_000});
+        await page.getByRole('button', {name: /Mondes/}).first().click();
+        await expect(page.getByRole('heading', {name: 'Les 3 Mondes'})).toBeVisible({timeout: 20_000});
+        await page.locator('button[data-world-tab="piscine"]').click();
+        // Plusieurs participants peuvent partager le même texte d'excuse :
+        // la bulle est identifiée par l'excuse ET le pseudo du participant seedé.
+        const bubble = page.locator('[data-world-excuse]')
+            .filter({hasText: seeded.excuse})
+            // (?!\d) : FluiditeUser_1 ne doit pas correspondre à FluiditeUser_10.
+            .filter({hasText: new RegExp(`${seeded.username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`)});
+        await expect(bubble).toHaveCount(1, {timeout: 30_000});
+        await expect(bubble).toBeVisible();
+        await expect(bubble.locator('[aria-label*="Cul-Sec (ancien)"]')).toBeVisible({timeout: 20_000});
 
-    const trigger = bubble.locator('button[aria-haspopup="dialog"]');
-    await trigger.focus();
-    await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible({timeout: 10_000});
-    await expect(dialog.locator('.reaction-choice')).toHaveCount(6);
-    await dialog.getByRole('button', {name: /Gorge S/}).click();
-    await expect(bubble.locator('button[aria-pressed="true"]').first()).toBeVisible({timeout: 15_000});
+        // Activation clavier : les bulles de la scène peuvent se chevaucher.
+        const trigger = bubble.locator('button[aria-haspopup="dialog"]');
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible({timeout: 10_000});
+        await expect(dialog.locator('.reaction-choice')).toHaveCount(6);
+        await dialog.getByRole('button', {name: /Gorge S/}).focus();
+        await page.keyboard.press('Enter');
+        await expect(bubble.locator('button[aria-pressed="true"]').first()).toBeVisible({timeout: 15_000});
+    } finally {
+        fixtures.removeExcuseReaction(seeded.participantId, seeded.reactorId);
+    }
 });
 
 test('R6 - chat : six icones, legacy lisible/retirable, selection persistee', async ({page, request}) => {

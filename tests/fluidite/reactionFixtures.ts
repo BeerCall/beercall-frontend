@@ -293,8 +293,10 @@ export function seedLegacyOnReferenceApero(squadId: number, excuse: string): {
     participantId: number;
     reactorId: number;
     excuse: string;
+    username: string;
+    created: boolean;
 } {
-    return dbJson<{participantId: number; reactorId: number; excuse: string}>(`
+    return dbJson<{participantId: number; reactorId: number; excuse: string; username: string; created: boolean}>(`
 import json
 from datetime import datetime, timezone
 from db.database import SessionLocal
@@ -331,11 +333,31 @@ try:
         AperoExcuseReaction.participant_id == participant.id,
         AperoExcuseReaction.reactor_user_id == reactor.id,
     ).first()
-    if existing is None:
-        db.add(AperoExcuseReaction(participant_id=participant.id,
-                                   reactor_user_id=reactor.id, reaction='cul_sec'))
-        db.commit()
-    print(json.dumps({'participantId': participant.id, 'reactorId': reactor.id, 'excuse': participant.excuse}))
+    if existing is not None:
+        # Données de référence partagées : ne jamais écraser une réaction existante.
+        raise RuntimeError('Réaction déjà présente sur la référence : fixture non isolée')
+    db.add(AperoExcuseReaction(participant_id=participant.id,
+                               reactor_user_id=reactor.id, reaction='cul_sec'))
+    db.commit()
+    target = db.get(User, participant.user_id)
+    print(json.dumps({'participantId': participant.id, 'reactorId': reactor.id,
+                      'excuse': participant.excuse, 'username': target.username, 'created': True}))
+finally:
+    db.close()
+`);
+}
+
+export function removeExcuseReaction(participantId: number, reactorId: number): void {
+    runPython(`
+from db.database import SessionLocal
+from models.apero_excuse_reaction import AperoExcuseReaction
+db = SessionLocal()
+try:
+    db.query(AperoExcuseReaction).filter(
+        AperoExcuseReaction.participant_id == ${participantId},
+        AperoExcuseReaction.reactor_user_id == ${reactorId},
+    ).delete(synchronize_session=False)
+    db.commit()
 finally:
     db.close()
 `);
