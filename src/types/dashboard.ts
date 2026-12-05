@@ -1,6 +1,12 @@
 import type { AvatarSprites } from './avatar';
+import type { BeerCall as ApiBeerCall } from './api';
 
-export type { BeerCall, SquadDetails } from './api';
+/** Apéro API enrichi du lien Bardex (F1) ; absent pour un lieu libre. */
+export interface BeerCall extends ApiBeerCall {
+    bar_id?: string | null;
+}
+
+export type { SquadDetails } from './api';
 
 export interface Profile {
     username?: string;
