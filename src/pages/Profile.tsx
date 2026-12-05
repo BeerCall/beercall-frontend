@@ -9,7 +9,7 @@ import {api} from '../lib/api';
 import { ProfileAvatarScene } from '../components/3D/ProfileAvatarScene';
 import { ProfileAvatarFallback } from '../components/Profile/ProfileAvatarFallback';
 import VestiairePanel from '../components/Profile/VestiairePanel';
-import BardexPanel from '../components/Profile/BardexPanel';
+import BardexTab from '../components/Profile/BardexTab';
 import {CapsuleIcon, LogoutIcon, TrophyIcon} from '../components/Profile/ProfileStatIcons';
 import { useGlbManifest } from '../avatar/glb/useGlbManifest';
 import { buildCatalogThumbnailMap } from '../lib/catalogThumbnails';
@@ -133,6 +133,28 @@ export default function Profile() {
         </div>
     );
 
+    const tabsSelector = (
+        <div
+            role="group"
+            aria-label="Sections du profil"
+            className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-gray-200/80 backdrop-blur-md p-1 rounded-full flex shadow-sm border border-white/50 pointer-events-auto max-w-[calc(100%-1rem)]">
+            {profileTabs.map(tab => {
+                const selected = activeView === tab.id;
+                return (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setActiveView(tab.id)}
+                        className={`px-4 sm:px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-beer ${selected ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                    >
+                        {tab.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+
     return (
         <div className="h-full w-full bg-[#f8fafc] flex flex-col relative overflow-hidden">
 
@@ -211,29 +233,18 @@ export default function Profile() {
 
             <div
                 className="flex-1 flex flex-col h-full overflow-hidden animate-in slide-in-from-right duration-500">
-
+                {activeView === 'bardex' ? (
+                    <BardexTab
+                        userRef={profileId}
+                        isOwnProfile={isOwnProfile}
+                        tabsSelector={tabsSelector}
+                    />
+                ) : (
+                <>
                 <div className="h-[50vh] w-full pt-[calc(112px+env(safe-area-inset-top))] pb-14 relative shrink-0">
 
                     {/* Sélecteur segmenté : 3 sections pour soi, Trophées + Bardex pour autrui. */}
-                    <div
-                        role="group"
-                        aria-label="Sections du profil"
-                        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-gray-200/80 backdrop-blur-md p-1 rounded-full flex shadow-sm border border-white/50 pointer-events-auto max-w-[calc(100%-1rem)]">
-                        {profileTabs.map(tab => {
-                            const selected = activeView === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    onClick={() => setActiveView(tab.id)}
-                                    className={`px-4 sm:px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-beer ${selected ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
-                                >
-                                    {tab.label}
-                                </button>
-                            );
-                        })}
-                    </div>
+                    {tabsSelector}
 
                     <Suspense fallback={<div className="flex h-full items-center justify-center bg-gray-50"><div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-beer"></div></div>}>
                         <ProfileAvatarScene
@@ -275,9 +286,6 @@ export default function Profile() {
                 ) : (
                     <div
                         className="flex-1 min-h-0 bg-white rounded-t-[3rem] shadow-[0_-20px_50px_rgba(0,0,0,0.1)] flex flex-col overflow-hidden z-20 relative">
-                        {activeView === 'bardex' ? (
-                            <BardexPanel userRef={profileId} isOwnProfile={isOwnProfile}/>
-                        ) : (
                         <div className="flex-1 overflow-y-auto space-y-8 hide-scrollbar p-8 pb-10">
                             <div>
                                 {/* 🚀 TEXTE DYNAMIQUE (Mes Squads vs Ses Squads) */}
@@ -365,10 +373,11 @@ export default function Profile() {
                                 Diagnostic de fluidité (local)
                             </button>}
                         </div>
-                        )}
                     </div>
                 )}
                 </div>
+                </>
+                )}
             </div>
         </div>
     );

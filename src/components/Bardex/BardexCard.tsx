@@ -5,7 +5,8 @@ import {gradientStyle} from '../../lib/bardex';
 interface BardexCardProps {
     bar: BarOut;
     captured: boolean;
-    size?: 'thumb' | 'full';
+    /** `hero` : grande carte de l'inspecteur (mêmes proportions que `full`). */
+    size?: 'thumb' | 'full' | 'hero';
 }
 
 const RARITY_BADGE: Record<BarRarity, string> = {
@@ -28,14 +29,14 @@ const RARITY_RING: Record<BarRarity, string> = {
  */
 export default function BardexCard({bar, captured, size = 'thumb'}: BardexCardProps) {
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
-    const isFull = size === 'full';
+    const isFull = size !== 'thumb';
     const candidate = isFull ? bar.artwork_url ?? bar.thumb_url : bar.thumb_url ?? bar.artwork_url;
     const illustration = captured && candidate ? candidate : null;
     const showIllustration = Boolean(illustration) && failedUrl !== illustration;
 
     return (
         <article
-            className={`relative flex aspect-[2/3] w-full flex-col overflow-hidden bg-white shadow-md ring-1 ${RARITY_RING[bar.rarity]} ${isFull ? 'rounded-2xl' : 'rounded-xl'}`}
+            className={`relative flex aspect-[2/3] w-full flex-col overflow-hidden bg-white ring-1 ${RARITY_RING[bar.rarity]} ${isFull ? 'rounded-2xl' : 'rounded-xl'} ${size === 'hero' ? 'shadow-xl' : 'shadow-md'}`}
         >
             <div
                 className="relative flex aspect-[4/3] w-full shrink-0 items-center justify-center overflow-hidden"

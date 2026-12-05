@@ -1,42 +1,197 @@
-import {memo, useCallback, useMemo, useState} from 'react';
-import type {KeyboardEvent} from 'react';
-import {AlertCircle, RefreshCw, Trophy} from 'lucide-react';
-import {useBardexCollection} from '../../hooks/useBardex';
-import type {BardexCardOut, BardexCityProgress} from '../../types/bardex';
+import {memo, useMemo, useState} from 'react';
+import type {KeyboardEvent, ReactNode, RefObject} from 'react';
+import {AlertCircle, RefreshCw, RotateCcw, Search, Trophy, X} from 'lucide-react';
+import type {
+    BardexCardOut,
+    BardexCityProgress,
+    BardexCollectionOut,
+    BarRarity,
+} from '../../types/bardex';
 import BardexCard from '../Bardex/BardexCard';
-import BardexCardDetail from './BardexCardDetail';
+import {normalizeSearch} from '../../lib/bardex';
+
+type StatusFilter = 'all' | 'captured' | 'locked';
+
+interface BardexFilters {
+    query: string;
+    district: string;
+    type: string;
+    rarity: BarRarity | 'all';
+    status: StatusFilter;
+}
 
 interface BardexPanelProps {
-    /** `'me'` pour son propre profil, sinon l'identifiant public du profil consulté. */
-    userRef: string;
+    collection: BardexCollectionOut | undefined;
+    isLoading: boolean;
+    isError: boolean;
+    isFetching: boolean;
+    onRetry: () => void;
     isOwnProfile: boolean;
+    selectedId: string | null;
+    onSelectCard: (card: BardexCardOut) => void;
+    highlightId: string | null;
+    scrollRef: RefObject<HTMLDivElement | null>;
 }
+
+const RARITY_ORDER: BarRarity[] = ['common', 'rare', 'epic', 'legendary'];
+
+const RARITY_LABEL: Record<BarRarity, string> = {
+    common: 'Commun',
+    rare: 'Rare',
+    epic: 'Épique',
+    legendary: 'Légendaire',
+};
+
+const RARITY_CHIP_ACTIVE: Record<BarRarity, string> = {
+    common: 'bg-slate-700 text-white shadow-sm',
+    rare: 'bg-sky-600 text-white shadow-sm',
+    epic: 'bg-violet-600 text-white shadow-sm',
+    legendary: 'bg-amber-500 text-amber-950 shadow-sm',
+};
 
 const percentOf = (captured: number, total: number) =>
     total > 0 ? Math.min(100, Math.round((captured / total) * 100)) : 0;
 
+function matchesFilters(card: BardexCardOut, filters: BardexFilters): boolean {
+    if (filters.status === 'captured' && !card.captured) return false;
+    if (filters.status === 'locked' && card.captured) return false;
+    if (filters.district !== 'all' && (card.district ?? '') !== filters.district) return false;
+    if (filters.type !== 'all' && card.type !== filters.type) return false;
+    if (filters.rarity !== 'all' && card.rarity !== filters.rarity) return false;
+    const query = normalizeSearch(filters.query.trim());
+    if (!query) return true;
+    const haystack = normalizeSearch(
+        [card.name, card.district ?? '', card.address ?? '', card.city, card.type, card.dex_num].join(' '),
+    );
+    return haystack.includes(query);
+}
+
 /**
- * Onglet Bardex du profil : progression globale et par ville, filtre de ville,
- * grille complète de cartes (silhouettes masquées par l'API pour les non capturées)
- * et détail au clic sur une carte capturée (plan-bardex §5 F4).
+ * Onglet Bardex du profil : progression, filtres de la grille (recherche,
+ * quartier, type, rareté, statut) et collection complète. La sélection d'une
+ * carte remonte à `BardexTab`, qui l'affiche dans l'inspecteur 3D (R1/R2).
  */
-export default function BardexPanel({userRef, isOwnProfile}: BardexPanelProps) {
-    const {data, isLoading, isError, isFetching, refetch} = useBardexCollection(userRef);
+export default function BardexPanel({
+    collection,
+    isLoading,
+    isError,
+    isFetching,
+    onRetry,
+    isOwnProfile,
+    selectedId,
+    onSelectCard,
+    highlightId,
+    scrollRef,
+}: BardexPanelProps) {
     const [selectedCity, setSelectedCity] = useState<string | null>(null);
-    const [selectedCard, setSelectedCard] = useState<BardexCardOut | null>(null);
-    const openCard = useCallback((card: BardexCardOut) => setSelectedCard(card), []);
+    const [query, setQuery] = useState('');
+    const [district, setDistrict] = useState('all');
+    const [type, setType] = useState('all');
+    const [rarity, setRarity] = useState<BarRarity | 'all'>('all');
+    const [status, setStatus] = useState<StatusFilter>('all');
 
-    const cities = useMemo<BardexCityProgress[]>(() => data?.cities ?? [], [data]);
+    const cities = useMemo<BardexCityProgress[]>(() => collection?.cities ?? [], [collection]);
 
-    const cards = useMemo<BardexCardOut[]>(() => {
-        const all = data?.cards ?? [];
-        const filtered = selectedCity ? all.filter((card) => card.city === selectedCity) : all;
-        return [...filtered].sort(
+    const allCards = useMemo<BardexCardOut[]>(() => {
+        const cards = collection?.cards ?? [];
+        return [...cards].sort(
             (a, b) =>
                 a.city.localeCompare(b.city, 'fr') ||
                 a.dex_num.localeCompare(b.dex_num, 'fr', {numeric: true}),
         );
-    }, [data, selectedCity]);
+    }, [collection]);
+
+    const baseCards = useMemo<BardexCardOut[]>(() => {
+        if (!selectedCity) return allCards;
+        return allCards.filter((card) => card.city === selectedCity);
+    }, [allCards, selectedCity]);
+
+    const filters = useMemo<BardexFilters>(
+        () => ({query, district, type, rarity, status}),
+        [query, district, type, rarity, status],
+    );
+
+    const filteredCards = useMemo(
+        () => baseCards.filter((card) => matchesFilters(card, filters)),
+        [baseCards, filters],
+    );
+
+    const districtOptions = useMemo(() => {
+        const values = new Set<string>();
+        for (const card of baseCards) {
+            const value = card.district?.trim();
+            if (value) values.add(value);
+        }
+        return [...values].sort((a, b) => a.localeCompare(b, 'fr'));
+    }, [baseCards]);
+
+    const typeOptions = useMemo(() => {
+        const values = new Set<string>();
+        for (const card of baseCards) values.add(card.type);
+        return [...values].sort((a, b) => a.localeCompare(b, 'fr'));
+    }, [baseCards]);
+
+    const districtCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const card of baseCards) {
+            const value = card.district?.trim();
+            if (!value) continue;
+            if (!matchesFilters(card, {...filters, district: 'all'})) continue;
+            counts.set(value, (counts.get(value) ?? 0) + 1);
+        }
+        return counts;
+    }, [baseCards, filters]);
+
+    const typeCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const card of baseCards) {
+            if (!matchesFilters(card, {...filters, type: 'all'})) continue;
+            counts.set(card.type, (counts.get(card.type) ?? 0) + 1);
+        }
+        return counts;
+    }, [baseCards, filters]);
+
+    const rarityCounts = useMemo(() => {
+        const counts = new Map<BarRarity, number>();
+        for (const card of baseCards) {
+            if (!matchesFilters(card, {...filters, rarity: 'all'})) continue;
+            counts.set(card.rarity, (counts.get(card.rarity) ?? 0) + 1);
+        }
+        return counts;
+    }, [baseCards, filters]);
+
+    const rarityAllCount = useMemo(
+        () => baseCards.filter((card) => matchesFilters(card, {...filters, rarity: 'all'})).length,
+        [baseCards, filters],
+    );
+
+    const statusCounts = useMemo(() => {
+        let captured = 0;
+        let locked = 0;
+        for (const card of baseCards) {
+            if (!matchesFilters(card, {...filters, status: 'all'})) continue;
+            if (card.captured) captured += 1;
+            else locked += 1;
+        }
+        return {captured, locked};
+    }, [baseCards, filters]);
+
+    const resetFilters = () => {
+        setQuery('');
+        setDistrict('all');
+        setType('all');
+        setRarity('all');
+        setStatus('all');
+        setSelectedCity(null);
+    };
+
+    const hasActiveFilters =
+        query.trim().length > 0 ||
+        district !== 'all' ||
+        type !== 'all' ||
+        rarity !== 'all' ||
+        status !== 'all' ||
+        selectedCity !== null;
 
     if (isLoading) {
         return (
@@ -49,7 +204,7 @@ export default function BardexPanel({userRef, isOwnProfile}: BardexPanelProps) {
         );
     }
 
-    if (isError || !data) {
+    if (isError || !collection) {
         return (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
                 <AlertCircle size={36} className="text-gray-300"/>
@@ -63,7 +218,7 @@ export default function BardexPanel({userRef, isOwnProfile}: BardexPanelProps) {
                 </div>
                 <button
                     type="button"
-                    onClick={() => void refetch()}
+                    onClick={onRetry}
                     disabled={isFetching}
                     className="inline-flex items-center gap-2 rounded-full bg-beer px-5 py-2.5 text-[10px] font-black uppercase tracking-widest text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
                 >
@@ -74,138 +229,272 @@ export default function BardexPanel({userRef, isOwnProfile}: BardexPanelProps) {
         );
     }
 
-    const globalPercent = percentOf(data.captured, data.total);
+    const globalPercent = percentOf(collection.captured, collection.total);
     const showCityProgress = cities.length > 0;
+    const resultCount = filteredCards.length;
+    const resultLabel = `${resultCount} carte${resultCount > 1 ? 's' : ''}`;
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <div className="shrink-0 px-5 pt-5 sm:px-7 sm:pt-6">
-                <div className="flex items-end justify-between gap-3">
-                    <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-gray-400">
-                        <Trophy size={14}/>
-                        {isOwnProfile ? 'Mon Bardex' : 'Son Bardex'}
-                    </h3>
-                    <span className="text-sm font-black text-gray-900 tabular-nums">
-                        {data.captured} / {data.total}
-                    </span>
-                </div>
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto hide-scrollbar">
+                <div className="px-5 pt-5 sm:px-7 sm:pt-6">
+                    <div className="flex items-end justify-between gap-3">
+                        <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-gray-400">
+                            <Trophy size={14}/>
+                            {isOwnProfile ? 'Mon Bardex' : 'Son Bardex'}
+                        </h3>
+                        <span className="text-sm font-black text-gray-900 tabular-nums">
+                            {collection.captured} / {collection.total}
+                        </span>
+                    </div>
 
-                <div
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={data.total}
-                    aria-valuenow={data.captured}
-                    aria-label={`Cartes capturées : ${data.captured} sur ${data.total}`}
-                    className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-100"
-                >
                     <div
-                        className="h-full rounded-full bg-beer transition-[width] duration-500"
-                        style={{width: `${globalPercent}%`}}
-                    />
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={collection.total}
+                        aria-valuenow={collection.captured}
+                        aria-label={`Cartes capturées : ${collection.captured} sur ${collection.total}`}
+                        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-100"
+                    >
+                        <div
+                            className="h-full rounded-full bg-beer transition-[width] duration-500"
+                            style={{width: `${globalPercent}%`}}
+                        />
+                    </div>
+
+                    {showCityProgress && (
+                        <div className="mt-3 space-y-2">
+                            {cities.map((city) => (
+                                <div key={city.city} className="space-y-1">
+                                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest">
+                                        <span className="text-gray-500">{city.city}</span>
+                                        <span className="text-gray-700 tabular-nums">
+                                            {city.captured} / {city.total}
+                                        </span>
+                                    </div>
+                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
+                                        <div
+                                            className="h-full rounded-full bg-beer/70"
+                                            style={{width: `${percentOf(city.captured, city.total)}%`}}
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {cities.length > 1 && (
+                        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 hide-scrollbar">
+                            <CityFilterButton
+                                active={selectedCity === null}
+                                onClick={() => setSelectedCity(null)}
+                            >
+                                Toutes
+                            </CityFilterButton>
+                            {cities.map((city) => (
+                                <CityFilterButton
+                                    key={city.city}
+                                    active={selectedCity === city.city}
+                                    onClick={() => setSelectedCity(city.city)}
+                                >
+                                    {city.city}
+                                </CityFilterButton>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="mt-4 space-y-2.5">
+                        <div className="relative">
+                            <Search
+                                size={14}
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                            />
+                            <input
+                                type="search"
+                                value={query}
+                                onChange={(event) => setQuery(event.target.value)}
+                                placeholder="Rechercher un bar, un quartier…"
+                                aria-label="Rechercher une carte"
+                                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2 pl-9 pr-9 text-xs font-bold text-gray-800 placeholder:text-gray-400 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer [&::-webkit-search-cancel-button]:hidden"
+                            />
+                            {query.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setQuery('')}
+                                    aria-label="Effacer la recherche"
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-700"
+                                >
+                                    <X size={13}/>
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                            <label className="min-w-0">
+                                <span className="sr-only">Quartier</span>
+                                <select
+                                    value={district}
+                                    onChange={(event) => setDistrict(event.target.value)}
+                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
+                                >
+                                    <option value="all">Quartier · tous</option>
+                                    {districtOptions.map((value) => (
+                                        <option key={value} value={value}>
+                                            {value} ({districtCounts.get(value) ?? 0})
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="min-w-0">
+                                <span className="sr-only">Type de bar</span>
+                                <select
+                                    value={type}
+                                    onChange={(event) => setType(event.target.value)}
+                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
+                                >
+                                    <option value="all">Type · tous</option>
+                                    {typeOptions.map((value) => (
+                                        <option key={value} value={value}>
+                                            {value} ({typeCounts.get(value) ?? 0})
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        </div>
+
+                        <div className="flex gap-1.5 overflow-x-auto pb-0.5 hide-scrollbar">
+                            <RarityChip
+                                active={rarity === 'all'}
+                                onClick={() => setRarity('all')}
+                                label="Toutes"
+                                count={rarityAllCount}
+                            />
+                            {RARITY_ORDER.map((value) => (
+                                <RarityChip
+                                    key={value}
+                                    active={rarity === value}
+                                    onClick={() => setRarity(value)}
+                                    label={RARITY_LABEL[value]}
+                                    count={rarityCounts.get(value) ?? 0}
+                                    activeClassName={RARITY_CHIP_ACTIVE[value]}
+                                />
+                            ))}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <div className="flex flex-1 rounded-full bg-gray-100 p-1">
+                                <StatusButton
+                                    active={status === 'all'}
+                                    onClick={() => setStatus('all')}
+                                >
+                                    Toutes
+                                </StatusButton>
+                                <StatusButton
+                                    active={status === 'captured'}
+                                    onClick={() => setStatus('captured')}
+                                >
+                                    Capturées {statusCounts.captured}
+                                </StatusButton>
+                                <StatusButton
+                                    active={status === 'locked'}
+                                    onClick={() => setStatus('locked')}
+                                >
+                                    À découvrir {statusCounts.locked}
+                                </StatusButton>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                                {resultLabel}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={resetFilters}
+                                disabled={!hasActiveFilters}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-widest text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 disabled:cursor-default disabled:opacity-40"
+                            >
+                                <RotateCcw size={11}/>
+                                Réinitialiser
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
-                {showCityProgress && (
-                    <div className="mt-4 space-y-2.5">
-                        {cities.map((city) => (
-                            <div key={city.city} className="space-y-1">
-                                <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest">
-                                    <span className="text-gray-500">{city.city}</span>
-                                    <span className="text-gray-700 tabular-nums">
-                                        {city.captured} / {city.total}
-                                    </span>
-                                </div>
-                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
-                                    <div
-                                        className="h-full rounded-full bg-beer/70"
-                                        style={{width: `${percentOf(city.captured, city.total)}%`}}
-                                    />
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                {cities.length > 1 && (
-                    <div className="mt-4 flex gap-2 overflow-x-auto pb-1 hide-scrollbar">
-                        <CityFilterButton
-                            active={selectedCity === null}
-                            onClick={() => setSelectedCity(null)}
-                        >
-                            Toutes
-                        </CityFilterButton>
-                        {cities.map((city) => (
-                            <CityFilterButton
-                                key={city.city}
-                                active={selectedCity === city.city}
-                                onClick={() => setSelectedCity(city.city)}
-                            >
-                                {city.city}
-                            </CityFilterButton>
-                        ))}
-                    </div>
-                )}
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-4 hide-scrollbar sm:px-7">
-                {cards.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-                        <span aria-hidden="true" className="text-4xl">🍺</span>
-                        <p className="text-[11px] font-black uppercase tracking-widest text-gray-400">
-                            {selectedCity ? `Aucune carte à ${selectedCity}` : 'Aucune carte pour le moment'}
-                        </p>
-                        {isOwnProfile && (
-                            <p className="max-w-xs text-[11px] font-bold text-gray-400">
-                                Lance ou rejoins un apéro dans un bar pour capturer une première carte.
+                <div className="px-5 pb-10 pt-4 sm:px-7">
+                    {filteredCards.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-3 py-14 text-center">
+                            <span aria-hidden="true" className="text-4xl">🍺</span>
+                            <p className="text-[11px] font-black uppercase tracking-widest text-gray-400">
+                                Aucune carte
                             </p>
-                        )}
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
-                        {cards.map((card) => (
-                            <BardexGridItem
-                                key={card.id}
-                                card={card}
-                                onOpen={openCard}
-                            />
-                        ))}
-                    </div>
-                )}
+                            {hasActiveFilters ? (
+                                <button
+                                    type="button"
+                                    onClick={resetFilters}
+                                    className="rounded-full bg-gray-100 px-4 py-2 text-[9px] font-black uppercase tracking-widest text-gray-600 transition-colors hover:bg-gray-200"
+                                >
+                                    Réinitialiser les filtres
+                                </button>
+                            ) : isOwnProfile ? (
+                                <p className="max-w-xs text-[11px] font-bold text-gray-400">
+                                    Lance ou rejoins un apéro dans un bar pour capturer une première carte.
+                                </p>
+                            ) : null}
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                            {filteredCards.map((card) => (
+                                <BardexGridItem
+                                    key={card.id}
+                                    card={card}
+                                    selected={card.id === selectedId}
+                                    highlighted={card.id === highlightId}
+                                    onSelect={onSelectCard}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </div>
             </div>
-
-            {selectedCard && (
-                <BardexCardDetail card={selectedCard} onClose={() => setSelectedCard(null)}/>
-            )}
         </div>
     );
 }
 
 interface BardexGridItemProps {
     card: BardexCardOut;
-    onOpen: (card: BardexCardOut) => void;
+    selected: boolean;
+    highlighted: boolean;
+    onSelect: (card: BardexCardOut) => void;
 }
 
-const BardexGridItem = memo(function BardexGridItem({card, onOpen}: BardexGridItemProps) {
+const BardexGridItem = memo(function BardexGridItem({
+    card,
+    selected,
+    highlighted,
+    onSelect,
+}: BardexGridItemProps) {
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            onOpen(card);
+            onSelect(card);
         }
     };
 
     return (
         <div
-            role={card.captured ? 'button' : 'img'}
-            tabIndex={card.captured ? 0 : undefined}
+            role="button"
+            tabIndex={0}
             aria-label={card.captured
                 ? `Voir la carte ${card.name}`
-                : `Carte non capturée numéro ${card.dex_num}`}
-            onClick={card.captured ? () => onOpen(card) : undefined}
-            onKeyDown={card.captured ? handleKeyDown : undefined}
-            className={`relative rounded-xl text-left focus:outline-none ${
-                card.captured
-                    ? 'cursor-pointer transition-transform active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-beer focus-visible:ring-offset-2'
-                    : 'cursor-default'
-            }`}
+                : `Sélectionner la carte non capturée numéro ${card.dex_num}`}
+            aria-pressed={selected}
+            onClick={() => onSelect(card)}
+            onKeyDown={handleKeyDown}
+            className={`relative cursor-pointer rounded-xl text-left transition-transform active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-beer focus-visible:ring-offset-2 ${
+                selected ? 'ring-2 ring-beer ring-offset-2' : ''
+            } ${highlighted ? 'shadow-[0_0_0_4px_rgba(251,191,36,0.85)]' : ''}`}
         >
             <BardexCard bar={card} captured={card.captured} size="thumb"/>
             {!card.active && card.captured && (
@@ -240,3 +529,48 @@ function CityFilterButton({active, onClick, children}: CityFilterButtonProps) {
     );
 }
 
+interface RarityChipProps {
+    active: boolean;
+    onClick: () => void;
+    label: string;
+    count: number;
+    activeClassName?: string;
+}
+
+function RarityChip({active, onClick, label, count, activeClassName}: RarityChipProps) {
+    return (
+        <button
+            type="button"
+            aria-pressed={active}
+            onClick={onClick}
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-black uppercase tracking-wider transition-colors ${
+                active
+                    ? activeClassName ?? 'bg-beer text-white shadow-sm'
+                    : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+            }`}
+        >
+            {label} {count}
+        </button>
+    );
+}
+
+interface StatusButtonProps {
+    active: boolean;
+    onClick: () => void;
+    children: ReactNode;
+}
+
+function StatusButton({active, onClick, children}: StatusButtonProps) {
+    return (
+        <button
+            type="button"
+            aria-pressed={active}
+            onClick={onClick}
+            className={`flex-1 rounded-full px-2 py-1.5 text-[9px] font-black uppercase tracking-wider transition-colors ${
+                active ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'
+            }`}
+        >
+            {children}
+        </button>
+    );
+}
