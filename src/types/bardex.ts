@@ -56,6 +56,25 @@ export interface BardexCollectionOut {
     cards: BardexCardOut[];
 }
 
+/** Entrée du podium public d'un bar (R6, endpoint `/bardex/bars/{id}/stats`). */
+export interface BardexPodiumEntry {
+    user_id: number;
+    username: string;
+    visits: number;
+}
+
+/**
+ * Statistiques publiques d'un bar pour le verso « PODIUM PILIERS ».
+ * `my_visits` = mes apéros validés dans ce bar ; `total_visitors` = visiteurs
+ * distincts ; `podium` = top 3 trié par visites décroissantes.
+ */
+export interface BardexBarStatsOut {
+    bar_id: string;
+    my_visits: number;
+    total_visitors: number;
+    podium: BardexPodiumEntry[];
+}
+
 /** Capture non encore révélée, rejouée par l'animation d'ouverture (T6). */
 export interface BardexRevealOut {
     capture_id: number;

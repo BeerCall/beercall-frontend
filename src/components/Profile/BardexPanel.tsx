@@ -469,7 +469,7 @@ export default function BardexPanel({
                             ) : null}
                         </div>
                     ) : (
-                        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                        <div className="grid grid-cols-3 gap-2">
                             {filteredCards.map((card) => (
                                 <BardexGridItem
                                     key={card.id}
@@ -526,8 +526,8 @@ const BardexGridItem = memo(function BardexGridItem({
             aria-pressed={selected}
             onClick={() => onSelect(card)}
             onKeyDown={handleKeyDown}
-            className={`relative cursor-pointer rounded-xl text-left transition-transform active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-beer focus-visible:ring-offset-2 ${
-                selected ? 'ring-2 ring-beer ring-offset-2' : ''
+            className={`relative cursor-pointer rounded-[14px] text-left transition-transform active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-beer focus-visible:ring-offset-2 ${
+                selected ? 'ring-2 ring-amber-500 ring-offset-1 shadow-md' : ''
             } ${highlighted ? 'shadow-[0_0_0_4px_rgba(251,191,36,0.85)]' : ''}`}
         >
             <BardexCard bar={card} captured={card.captured} size="thumb"/>

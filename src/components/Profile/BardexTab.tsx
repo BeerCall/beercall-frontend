@@ -42,8 +42,8 @@ function pickSelectedCard(cards: BardexCardOut[], cardParam: string | null): Bar
  * `?card=<bar_id>` (replace), défaut = dernière capture puis première carte (R1).
  *
  * `card=` est suivi à chaque navigation (pas seulement au montage) : la carte
- * visée est mise en évidence et amenée dans la grille. Les flèches clavier et
- * les boutons Préc./Suiv. parcourent la liste filtrée remontée par le panneau.
+ * visée est mise en évidence et amenée dans la grille. Les flèches clavier
+ * parcourent la liste filtrée remontée par le panneau.
  */
 export default function BardexTab({userRef, isOwnProfile, tabsSelector}: BardexTabProps) {
     const {data, isLoading, isError, isFetching, refetch} = useBardexCollection(userRef);
@@ -170,10 +170,6 @@ export default function BardexTab({userRef, isOwnProfile, tabsSelector}: BardexT
                     isLoading={isLoading}
                     isError={isError}
                     isOwnProfile={isOwnProfile}
-                    hasPrevious={Boolean(previousCard)}
-                    hasNext={Boolean(nextCard)}
-                    onPrevious={goToPrevious}
-                    onNext={goToNext}
                 />
             </div>
 

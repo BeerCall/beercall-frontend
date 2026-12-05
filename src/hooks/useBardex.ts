@@ -1,6 +1,11 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {api} from '../lib/api';
-import type {BarOut, BardexCollectionOut, BardexRevealOut} from '../types/bardex';
+import type {
+    BarOut,
+    BardexBarStatsOut,
+    BardexCollectionOut,
+    BardexRevealOut,
+} from '../types/bardex';
 
 const ONE_HOUR = 60 * 60 * 1000;
 
@@ -25,6 +30,21 @@ export function useBardexCollection(userRef: string | number) {
         queryFn: async () => {
             const response = await api.get<BardexCollectionOut>(
                 `/bardex/users/${encodeURIComponent(String(userRef))}/collection`,
+            );
+            return response.data;
+        },
+    });
+}
+
+/** Statistiques publiques d'un bar : recto « N VIS. / N SOL. » et verso podium (R6). */
+export function useBardexBarStats(barId: string | null) {
+    return useQuery({
+        queryKey: ['bardex', 'bar-stats', barId],
+        enabled: Boolean(barId),
+        staleTime: 60 * 1000,
+        queryFn: async () => {
+            const response = await api.get<BardexBarStatsOut>(
+                `/bardex/bars/${encodeURIComponent(String(barId))}/stats`,
             );
             return response.data;
         },
