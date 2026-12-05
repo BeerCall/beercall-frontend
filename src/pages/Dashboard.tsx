@@ -1,4 +1,4 @@
-﻿import React, { Suspense } from 'react';
+﻿import React, { Suspense, useEffect, useState } from 'react';
 import Navbar from '../components/UI/Navbar';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Check, Copy, Key, BellRing } from 'lucide-react';
@@ -12,6 +12,7 @@ import { useMemberLocations } from '../hooks/useMemberLocations';
 import { useLocationSync } from '../hooks/useLocationSync';
 import { toSnapPeople } from '../map/snap/toSnapPeople';
 import { recoverableImport } from '../lib/chunkRecovery';
+import { toast } from '../store/useToastStore';
 // Installe tôt l'écoute du toucher « Mondes » pour mesurer depuis le doigt.
 import '../worlds/firstOpenMeasurement';
 import { WorldPreparationBadge } from 'virtual:world-probe';
@@ -37,6 +38,43 @@ export default function Dashboard() {
         ?? dashboard.squadDetails?.past_beer_calls?.[0]?.id
         ?? null;
     const { navigate, setIsWorldsModalOpen } = dashboard;
+    const [worldsRequest, setWorldsRequest] = useState<{tab: 'bar' | 'piscine' | 'dodo'; seq: number}>({tab: 'bar', seq: 0});
+    const squadDetails = dashboard.squadDetails;
+
+    // Deeplink de notification de réaction (excuse Piscine) : n'ouvre que si
+    // la squad chargée correspond à la route et si l'apéro appartient à la squad.
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            if (!squadDetails || String(squadDetails.id) !== String(dashboard.id)) return;
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('world') !== 'piscine') return;
+            const aperoRef = params.get('apero') || '';
+            const participant = params.get('participant') || '';
+            if (!/^bc_[1-9][0-9]*$/.test(aperoRef) || !/^[0-9]+$/.test(participant)) {
+                toast.error('Lien invalide', 'Ce lien de réaction est incomplet.');
+                window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+                return;
+            }
+            const calls = [
+                ...(squadDetails.active_beer_call || []),
+                ...(squadDetails.past_beer_calls || []),
+            ];
+            const call = calls.find((item) => item.id === aperoRef);
+            if (!call) {
+                toast.error('Contenu indisponible', "Cet apéro n'est plus accessible.");
+                window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash);
+                return;
+            }
+            setWorldsRequest({tab: 'piscine', seq: Date.now()});
+            setIsWorldsModalOpen(call.id);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('world');
+            url.searchParams.delete('apero');
+            url.searchParams.delete('participant');
+            window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [squadDetails, dashboard.id, setIsWorldsModalOpen]);
 
     // 8l-5 — sur iOS en PWA `black-translucent`, la zone sous l'indicateur
     // d'accueil est peinte par <html>/<body> et reste blanche sinon. On ne la
@@ -218,6 +256,7 @@ export default function Dashboard() {
                 <div data-testid="dashboard-bottom-wrapper" className="absolute bottom-0 inset-x-0 flex flex-col pointer-events-none z-[70]">
                     {dashboard.id && dashboard.squadDetails && (
                         <Timeline 
+                            key={dashboard.id}
                             squadDetails={dashboard.squadDetails}
                             squadId={dashboard.id}
                             navigate={dashboard.navigate}
@@ -248,7 +287,9 @@ export default function Dashboard() {
             {routeActive && dashboard.isScheduleModalOpen && <ScheduleAperoModal isOpen onClose={() => dashboard.setIsScheduleModalOpen(false)}
                                 squadId={dashboard.id || ''} coordinates={dashboard.scheduleCoordinates}/>}
             {routeActive && (
-                <SelectWorldModal isOpen={!!dashboard.isWorldsModalOpen && !dashboard.isGameScreenOpen} onClose={() => dashboard.setIsWorldsModalOpen(null)}
+                <SelectWorldModal isOpen={!!dashboard.isWorldsModalOpen && !dashboard.isGameScreenOpen}
+                        onClose={() => dashboard.setIsWorldsModalOpen(null)}
+                        requestedTab={worldsRequest}
                                   squadId={dashboard.id || ''} beerCallId={dashboard.isWorldsModalOpen || ''} isActiveApero={!!dashboard.isActiveApero}
                                   preparationBeerCallId={preparationBeerCallId}
                                   onSelectUser={handleSelectWorldUser}/>

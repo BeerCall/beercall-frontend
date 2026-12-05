@@ -4,27 +4,39 @@ import {onValue, push, orderByChild, query, limitToLast} from 'firebase/database
 import {squadChatRef, beerCallChatRef} from '../lib/firebase';
 import type {ChatMessage} from '../types/chat';
 
+interface ChatState {
+    scope: string;
+    messages: ChatMessage[];
+    loading: boolean;
+    error: string | null;
+}
+
 // 📡 Hook de chat temps réel pour un squad ou un apéro
 // - Si `beerCallId` est fourni, on écoute la conversation dédiée de l'apéro.
 // - Sinon on retombe sur la conversation globale du squad.
-// - Ne charge rien tant que `squadId` (et `beerCallId` si demandé) ne sont pas fournis.
-export function useChat(squadId: string | undefined, beerCallId?: string | undefined) {
-    const [messages, setMessages] = useState<ChatMessage[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+// - `enabled` attend la session Firebase autorisée (UID + ACL) avant toute lecture.
+export function useChat(squadId: string | undefined, beerCallId?: string | undefined, enabled = true) {
+    const scope = `${squadId ?? ''}|${beerCallId ?? ''}|${enabled ? 'ready' : 'closed'}`;
+    const loadingWhenReady = Boolean(
+        enabled && squadId && (beerCallId === undefined || beerCallId),
+    );
+    const [state, setState] = useState<ChatState>(() => ({
+        scope,
+        messages: [],
+        loading: loadingWhenReady,
+        error: null,
+    }));
+
+    // Un changement de scope/session rend immédiatement l'ancien état invisible,
+    // sans setState synchrone dans l'effet : aucune fuite d'un autre compte.
+    const current = state.scope === scope
+        ? state
+        : {scope, messages: [], loading: loadingWhenReady, error: null};
 
     useEffect(() => {
-        // On ne charge rien tant que le squad n'est pas connu.
-        // Si un apéro est visé, il doit aussi être fourni.
-        if (!squadId || (beerCallId !== undefined && !beerCallId)) {
-            setTimeout(() => setLoading(false), 0);
+        if (!enabled || !squadId || (beerCallId !== undefined && !beerCallId)) {
             return;
         }
-
-        setTimeout(() => {
-            setLoading(true);
-            setError(null);
-        }, 0);
 
         try {
             // Requête : triée par timestamp, on garde les 50 derniers messages
@@ -45,44 +57,59 @@ export function useChat(squadId: string | undefined, beerCallId?: string | undef
                         ...value,
                         id,
                     }));
-                    setMessages(list);
-                    setTimeout(() => setLoading(false), 0);
+                    setState({scope, messages: list, loading: false, error: null});
                 },
                 (err) => {
                     console.error('❌ Erreur chat Firebase:', err);
-                    setError(err.message || 'Impossible de charger les messages.');
-                    setTimeout(() => setLoading(false), 0);
+                    setState({
+                        scope,
+                        messages: [],
+                        loading: false,
+                        error: err.message || 'Impossible de charger les messages.',
+                    });
                 }
             );
 
             return () => unsubscribe();
         } catch (e) {
             console.error('❌ Exception init chat Firebase:', e);
-            setTimeout(() => {
-                setError((e as Error)?.message || 'Erreur d\'initialisation du chat');
-                setLoading(false);
+            const timer = window.setTimeout(() => {
+                setState({
+                    scope,
+                    messages: [],
+                    loading: false,
+                    error: (e as Error)?.message || 'Erreur d\'initialisation du chat',
+                });
             }, 0);
+            return () => window.clearTimeout(timer);
         }
-    }, [squadId, beerCallId]);
+    }, [squadId, beerCallId, enabled, scope]);
 
     // ✉️ Envoie un message et renvoie true si l'écriture a réussi
     const sendMessage = useCallback(async (payload: Omit<ChatMessage, 'id' | 'timestamp'> & { timestamp?: number }) => {
-        if (!squadId) return false;
+        if (!squadId || !enabled) return false;
         try {
             const target = beerCallId
                 ? beerCallChatRef(squadId, beerCallId)
                 : squadChatRef(squadId);
-            await push(target, {
+            const message: Record<string, unknown> = {
                 ...payload,
-                beerCallId: beerCallId || payload.beerCallId,
                 timestamp: Date.now(),
-            });
+            };
+            const linkedBeerCallId = beerCallId || payload.beerCallId;
+            if (linkedBeerCallId) message.beerCallId = linkedBeerCallId;
+            await push(target, message);
             return true;
         } catch (e) {
             console.error('❌ Échec envoi message:', e);
             return false;
         }
-    }, [squadId, beerCallId]);
+    }, [squadId, beerCallId, enabled]);
 
-    return {messages, sendMessage, loading, error};
+    return {
+        messages: current.messages,
+        sendMessage,
+        loading: current.loading,
+        error: current.error,
+    };
 }

@@ -1,8 +1,9 @@
-import React from 'react';
+import React, {useState} from 'react';
 import { BellRing } from 'lucide-react';
 import { ScheduledBeerCallCard } from './ScheduledBeerCallCard';
 import { ActiveBeerCallCard } from './ActiveBeerCallCard';
 import { PastBeerCallCard } from './PastBeerCallCard';
+import InviteAperoModal from '../Modals/InviteAperoModal';
 import type { BeerCall, SquadDetails } from '../../types/dashboard';
 
 const timeAgo = (dateString?: string) => {
@@ -36,6 +37,8 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
     setSelectedBeerCall,
     setIsWorldsModalOpen
 }) => {
+    const [inviteTarget, setInviteTarget] = useState<{squadId: string; beerCallId: string} | null>(null);
+
     return (
         <div
             className="relative w-full px-4 mb-1 pointer-events-none">
@@ -65,6 +68,7 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
                     setSelectedBeerCall={setSelectedBeerCall}
                     setIsWorldsModalOpen={setIsWorldsModalOpen}
                     timeAgo={timeAgo}
+                    onInvite={() => setInviteTarget({squadId, beerCallId: call.id})}
                 />
             ))}
 
@@ -95,6 +99,13 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
                 </div>
             )}
         </div>
+        <InviteAperoModal
+            isOpen={Boolean(inviteTarget)}
+            onClose={() => setInviteTarget(null)}
+            squadId={inviteTarget?.squadId ?? squadId}
+            beerCallId={inviteTarget?.beerCallId ?? ''}
+            fallbackFocusSelector="[data-bottom-nav] button:not([disabled])"
+        />
     </div>
     );
 });

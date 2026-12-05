@@ -1,5 +1,5 @@
 import React from 'react';
-import { MapPin, Users, MessageCircle, Camera, Waves } from 'lucide-react';
+import { MapPin, Users, MessageCircle, Camera, Waves, UserPlus } from 'lucide-react';
 import type { BeerCall } from '../../types/dashboard';
 import { ScrollingLabel } from './ScrollingLabel';
 
@@ -11,6 +11,7 @@ interface ActiveBeerCallCardProps {
     setSelectedBeerCall: (call: BeerCall | null) => void;
     setIsWorldsModalOpen: (id: string) => void;
     timeAgo: (dateString?: string) => string;
+    onInvite: () => void;
 }
 
 export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
@@ -20,7 +21,8 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
     navigate,
     setSelectedBeerCall,
     setIsWorldsModalOpen,
-    timeAgo
+    timeAgo,
+    onInvite
 }) => {
     const participation = call.user_status === 'joined' ? {
         label: 'REJOINT', frame: 'bg-gradient-to-br from-blue-50 to-white border border-blue-100 shadow-[0_8px_20px_rgb(59,130,246,0.15)]',
@@ -47,8 +49,23 @@ export const ActiveBeerCallCard: React.FC<ActiveBeerCallCardProps> = ({
                             className={`w-1.5 h-1.5 shrink-0 rounded-full ${participation.dot}`}></span>
                         <span>{participation.label}</span>
                     </span>
-                    <span
-                        className="text-gray-400 text-[9px] font-bold uppercase tracking-wider bg-gray-100 px-1.5 py-0.5 rounded-md leading-none">{timeAgo(call.started_at)}</span>
+                    <div className="flex items-center gap-1">
+                        {call.user_status === 'joined' && (
+                            <button
+                                type="button"
+                                aria-label="Inviter à cet apéro"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onInvite();
+                                }}
+                                className="p-1 rounded-full bg-amber-100 text-amber-700 hover:bg-amber-200 active:scale-95 transition-all"
+                            >
+                                <UserPlus size={11}/>
+                            </button>
+                        )}
+                        <span
+                            className="text-gray-400 text-[9px] font-bold uppercase tracking-wider bg-gray-100 px-1.5 py-0.5 rounded-md leading-none">{timeAgo(call.started_at)}</span>
+                    </div>
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
                     <StatusIcon size={14} className={`shrink-0 ${participation.icon}`}/>

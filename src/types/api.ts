@@ -1,4 +1,5 @@
 import type { AvatarConfig, AvatarSprites } from './avatar';
+import type { ExcuseReactionState } from './reactions';
 
 export type AperoStatus = 'scheduled' | 'active' | 'ended' | 'cancelled';
 
@@ -13,6 +14,7 @@ export interface WorldParticipant {
     joined_at?: string | null;
     excuse?: string | null;
     declined_at?: string | null;
+    reactions?: ExcuseReactionState;
 }
 
 /** Commentaire sous la preuve photo d'un participant. */

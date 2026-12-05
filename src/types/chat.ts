@@ -9,4 +9,6 @@ export interface ChatMessage {
     avatar?: string;
     timestamp: number;
     beerCallId?: string; // Identifiant de l'apéro rattaché
+    /** Réaction personnelle par utilisateur : {userId: reactionId}. */
+    reactions?: Record<string, string>;
 }

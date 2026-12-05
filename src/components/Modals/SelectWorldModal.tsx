@@ -1,12 +1,14 @@
 import {Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo} from 'react';
 import {X, Beer, Waves, Moon} from 'lucide-react';
 import {motion} from 'framer-motion';
-import {useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {api} from '../../lib/api';
+import {toast} from '../../store/useToastStore';
 import {useGameEngine} from '../../hooks/useGameEngine';
 import {useGameUIStore} from '../../store/useGameUIStore';
 import {useDashboardActive} from '../../lib/dashboardActivity';
 import type {WorldsResponse} from '../../types/api';
+import type {ExcuseReactionState, LegacyReactionId, ReactionId} from '../../types/reactions';
 import type {WorldTab} from '../../lib/worldResources';
 import {beginWorldOpen, endWorldOpen} from '../../lib/worldOpenState';
 import {blurFocusedDescendant} from '../../lib/focus';
@@ -48,6 +50,8 @@ interface SelectWorldModalProps {
     preparationBeerCallId?: string | null;
     /** Ouvre le profil de l'avatar touché (Bar, Piscine ou Dodo). */
     onSelectUser?: (userId: string) => void;
+    /** Demande ponctuelle d'onglet (deeplink), appliquée une seule fois. */
+    requestedTab?: {tab: WorldTab; seq: number};
 }
 
 export default function SelectWorldModal({
@@ -58,9 +62,18 @@ export default function SelectWorldModal({
     isActiveApero,
     preparationBeerCallId = null,
     onSelectUser,
+    requestedTab,
 }: SelectWorldModalProps) {
     const dashboardActive = useDashboardActive();
     const [activeTab, setActiveTab] = useState<WorldTab>('bar');
+    const lastRequestedSeq = useRef(0);
+
+    useEffect(() => {
+        if (!isOpen || !requestedTab || requestedTab.seq === lastRequestedSeq.current) return;
+        lastRequestedSeq.current = requestedTab.seq;
+        const tab = requestedTab.tab;
+        window.setTimeout(() => setActiveTab(tab), 0);
+    }, [isOpen, requestedTab]);
     const [hasViewportData, setHasViewportData] = useState(false);
     const firstOpenBegan = useRef(false);
     const sheetRef = useRef<HTMLDivElement>(null);
@@ -110,6 +123,38 @@ export default function SelectWorldModal({
         },
         enabled: !!activeSquadId && !!activeBeerCallId,
     });
+
+    // 🍻 Réactions Piscine : le serveur applique lui-même « même = retire,
+    // autre = remplace » et renvoie l'état agrégé autoritaire.
+    const queryClient = useQueryClient();
+    const reactionMutation = useMutation({
+        mutationFn: async (variables: {
+            squadId: string;
+            beerCallId: string;
+            targetUserId: string;
+            reaction: ReactionId | LegacyReactionId;
+            operationId: string;
+        }) => {
+            const response = await api.post<ExcuseReactionState>(
+                `/squads/${variables.squadId}/beer-calls/${variables.beerCallId}/worlds/piscine/${encodeURIComponent(variables.targetUserId)}/reaction`,
+                {reaction: variables.reaction, operation_id: variables.operationId},
+            );
+            return response.data;
+        },
+        onSuccess: (_state, variables) => {
+            // Le résultat mémorisé côté serveur n'est pas une preuve d'état frais :
+            // une autre commande a pu passer entre-temps. On relit l'autorité.
+            void queryClient.invalidateQueries({
+                queryKey: ['worlds', variables.squadId, variables.beerCallId],
+            });
+        },
+        onError: () => {
+            toast.error('Réaction impossible', 'Ton vote n’a pas été enregistré.');
+        },
+    });
+    const reactionPendingFor = reactionMutation.isPending
+        ? reactionMutation.variables?.targetUserId ?? null
+        : null;
 
     // Ajustement pendant le rendu : le Canvas doit rester monté dès la première
     // donnée, même quand une nouvelle requête repasse par `undefined`.
@@ -392,6 +437,17 @@ export default function SelectWorldModal({
                             onLayerReady={markSceneReady}
                             onSelectPhoto={handleSelectPhoto}
                             onSelectUser={onSelectUser}
+                            onReactExcuse={(targetUserId, reaction) => {
+                                if (!activeSquadId || !activeBeerCallId) return;
+                                reactionMutation.mutate({
+                                    squadId: activeSquadId,
+                                    beerCallId: activeBeerCallId,
+                                    targetUserId,
+                                    reaction,
+                                    operationId: crypto.randomUUID(),
+                                });
+                            }}
+                            reactionPendingFor={reactionPendingFor}
                             onPullLever={handleStartGame}
                             gameInProgress={Boolean(gameState)}
                             gameLocked={isLocked}
