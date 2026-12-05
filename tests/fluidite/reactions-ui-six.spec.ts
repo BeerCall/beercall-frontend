@@ -14,13 +14,15 @@ test('R5 - Piscine : six choix, legacy lisible et retirable, deeplink', async ({
         await expect(page.getByRole('heading', {name: 'Les 3 Mondes'})).toBeVisible({timeout: 20_000});
         await page.locator('button[data-world-tab="piscine"]').click();
         // Plusieurs participants peuvent partager le même texte d'excuse :
-        // la bulle est identifiée par l'excuse ET le pseudo du participant seedé.
-        const bubble = page.locator('[data-world-excuse]')
-            .filter({hasText: seeded.excuse})
-            // (?!\d) : FluiditeUser_1 ne doit pas correspondre à FluiditeUser_10.
-            .filter({hasText: new RegExp(`${seeded.username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`)});
+        // la bulle est identifiée par la puce du pseudo, comparée sur son texte
+        // EXACT. Ne pas filtrer sur le texte concaténé de la bulle : après un
+        // changement de réaction, le compteur (« 1 ») colle au pseudo
+        // (« ...FluiditeUser_101 ») et invaliderait un lookahead (?!\d).
+        const usernameChip = page.getByText(seeded.username, {exact: true});
+        const bubble = page.locator('[data-world-excuse]').filter({has: usernameChip});
         await expect(bubble).toHaveCount(1, {timeout: 30_000});
         await expect(bubble).toBeVisible();
+        await expect(bubble.getByText(seeded.excuse, {exact: true})).toBeVisible({timeout: 20_000});
         await expect(bubble.locator('[aria-label*="Cul-Sec (ancien)"]')).toBeVisible({timeout: 20_000});
 
         // Activation clavier : les bulles de la scène peuvent se chevaucher.
@@ -32,7 +34,10 @@ test('R5 - Piscine : six choix, legacy lisible et retirable, deeplink', async ({
         await expect(dialog.locator('.reaction-choice')).toHaveCount(6);
         await dialog.getByRole('button', {name: /Gorge S/}).focus();
         await page.keyboard.press('Enter');
-        await expect(bubble.locator('button[aria-pressed="true"]').first()).toBeVisible({timeout: 15_000});
+        // Vérifie le choix réellement appliqué, pas seulement « une » réaction
+        // encore pressée (l'ancienne Cul-Sec reste pressée le temps du refetch).
+        await expect(bubble.locator('button[aria-pressed="true"][aria-label^="Gorge S"]'))
+            .toBeVisible({timeout: 15_000});
     } finally {
         fixtures.removeExcuseReaction(seeded.participantId, seeded.reactorId);
     }
