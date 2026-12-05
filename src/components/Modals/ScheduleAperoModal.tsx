@@ -1,21 +1,30 @@
 import {useState} from 'react';
 import {motion, AnimatePresence} from 'framer-motion';
-import {X, MapPin, Clock, CalendarClock, Info} from 'lucide-react';
+import {X, Clock, CalendarClock, Info} from 'lucide-react';
 import {isAxiosError} from 'axios';
 import {useScheduledAperoMutations} from '../../hooks/useScheduledAperoMutations';
+import BarCombobox from '../Bardex/BarCombobox';
+import type {BarSelection} from '../../types/bardex';
 
 import {toast} from '../../store/useToastStore';
 
 export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinates}: {isOpen: boolean; onClose: () => void; squadId: string; coordinates: {lat: number; lng: number} | null}) {
-    const [locationName, setLocationName] = useState('');
+    const [selection, setSelection] = useState<BarSelection | null>(null);
     const [scheduledFor, setScheduledFor] = useState('');
     const {scheduleApero} = useScheduledAperoMutations(squadId);
 
+    const selectedBarId = selection?.kind === 'bar' ? selection.bar.id : null;
+    const freeLocationName = selection?.kind === 'free' ? selection.name.trim() : '';
+
     const submit = () => {
         const date = new Date(scheduledFor);
-        if (!locationName.trim() || Number.isNaN(date.getTime()) || date <= new Date()) return;
+        if ((!selectedBarId && !freeLocationName) || !coordinates) return;
+        if (Number.isNaN(date.getTime()) || date <= new Date()) return;
+        const scheduledForIso = date.toISOString();
         scheduleApero.mutate(
-            {location_name: locationName.trim(), latitude: coordinates!.lat, longitude: coordinates!.lng, scheduled_for: date.toISOString()},
+            selectedBarId
+                ? {bar_id: selectedBarId, scheduled_for: scheduledForIso}
+                : {location_name: freeLocationName, latitude: coordinates.lat, longitude: coordinates.lng, scheduled_for: scheduledForIso},
             {
                 onSuccess: onClose,
                 onError: (err: unknown) => {
@@ -29,7 +38,7 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
     };
 
     const dateObj = new Date(scheduledFor);
-    const isFormValid = locationName.trim().length > 0 && scheduledFor !== '' && !Number.isNaN(dateObj.getTime()) && dateObj > new Date();
+    const isFormValid = Boolean(selectedBarId || freeLocationName) && scheduledFor !== '' && !Number.isNaN(dateObj.getTime()) && dateObj > new Date();
 
     return (
         <AnimatePresence>
@@ -56,18 +65,15 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
 
                         <div className="flex-1 overflow-y-auto space-y-6 pb-24">
                             {/* INFOS DU LIEU */}
-                            <div className="space-y-3">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1">
-                                    <MapPin size={12}/> Nom du lieu de ralliement <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="text" 
-                                    placeholder="Ex: Bar Le Central, Parc..."
-                                    value={locationName} 
-                                    onChange={e => setLocationName(e.target.value)} 
-                                    className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all"
-                                />
-                            </div>
+                            <BarCombobox
+                                value={selection}
+                                onChange={setSelection}
+                                origin={coordinates}
+                                freeTextPlaceholder="Ex: Bar Le Central, Parc..."
+                                label="Nom du lieu de ralliement"
+                                freeTextLabel="Nom libre du lieu de ralliement"
+                                warnOutOfRange
+                            />
 
                             {/* DATE ET HEURE */}
                             <div className="space-y-3">

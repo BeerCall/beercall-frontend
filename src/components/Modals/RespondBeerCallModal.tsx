@@ -57,6 +57,7 @@ const processImageForBackend = (file: File): Promise<File> => {
 };
 
 import type { BeerCall } from '../../types/dashboard';
+import { invalidateCaptureQueries } from '../../hooks/useBeerCallJob';
 
 interface RespondBeerCallModalProps {
     isOpen: boolean;
@@ -168,7 +169,7 @@ export default function RespondBeerCallModal({
                 headers: {'Content-Type': 'multipart/form-data'},
             });
 
-            await queryClient.invalidateQueries({queryKey: ['squad', squadId]});
+            invalidateCaptureQueries(queryClient, squadId);
             onClose();
         } catch (err) {
             console.error("Erreur Accept:", err);

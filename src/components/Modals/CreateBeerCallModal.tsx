@@ -7,8 +7,11 @@ import {api} from '../../lib/api';
 import {toast} from '../../store/useToastStore';
 import type {BeerCall} from '../../types/dashboard';
 import {useBeerCallJob} from '../../hooks/useBeerCallJob';
+import {useBars} from '../../hooks/useBardex';
 import {processBeerCallImage, ImagePreparationError} from '../../lib/processBeerCallImage';
 import {useLocationStore} from '../../store/useLocationStore';
+import BarCombobox from '../Bardex/BarCombobox';
+import type {BarSelection} from '../../types/bardex';
 
 type SubmissionPhase = 'idle' | 'preparing' | 'uploading';
 
@@ -22,8 +25,18 @@ interface CreateBeerCallModalProps {
 
 export default function CreateBeerCallModal({squadId, photoFile, location, scheduledApero, onClose}: CreateBeerCallModalProps) {
     const queryClient = useQueryClient();
-    const [draftLocationName, setLocationName] = useState('');
-    const locationName = scheduledApero?.location_name || draftLocationName;
+    const [selection, setSelection] = useState<BarSelection | null>(null);
+    const locationName = scheduledApero
+        ? scheduledApero.location_name
+        : selection?.kind === 'bar'
+            ? selection.bar.name
+            : selection?.kind === 'free'
+                ? selection.name
+                : '';
+    const {data: bardexBars} = useBars();
+    const scheduledBar = scheduledApero?.bar_id
+        ? bardexBars?.find((bar) => bar.id === scheduledApero.bar_id) ?? null
+        : null;
     const [submissionPhase, setSubmissionPhase] = useState<SubmissionPhase>('idle');
     const isSubmittingRef = useRef(false);
     const [preview, setPreview] = useState<{file: File; url: string} | null>(null);
@@ -37,6 +50,9 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
     // d'une modale déjà ouverte, sans attendre un nouveau clic.
     const hasLiveFix = useLocationStore(state =>
         state.hasSessionFix && state.locationStatus === 'available' && state.userLocation !== null);
+    // Position live pour le tri et le badge « à portée » de la combobox.
+    const liveLocation = useLocationStore(state =>
+        state.hasSessionFix && state.locationStatus === 'available' ? state.userLocation : null);
 
     const isTerminal = status === 'succeeded' || status === 'rejected' || status === 'failed';
     // État dérivé : un job terminé n'est plus en cours de soumission, sans setState dans un effet.
@@ -165,8 +181,13 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
             formData.append('file', fixedPhoto);
             formData.append('latitude', postFix.lat.toString());
             formData.append('longitude', postFix.lng.toString());
-            formData.append('location_name', locationName.trim());
-            
+            if (!scheduledApero && selection?.kind === 'bar') {
+                // Le serveur impose alors lat/lng et location_name depuis le bar.
+                formData.append('bar_id', selection.bar.id);
+            } else {
+                formData.append('location_name', locationName.trim());
+            }
+
             let res: AxiosResponse<{job_id?: string}>;
 
             if (scheduledApero) {
@@ -260,18 +281,61 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                             </div>
 
                             {/* INFOS DU LIEU */}
-                            <div className="space-y-3">
-                                <label
-                                    className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1">
-                                    <MapPin size={12}/> Nom du bar / lieu <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="text" placeholder="Ex: Bar Le Central..."
-                                    value={locationName} onChange={(e) => setLocationName(e.target.value)}
-                                    disabled={!!scheduledApero}
-                                    className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                            {scheduledApero ? (
+                                <div className="space-y-3">
+                                    <label
+                                        className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1">
+                                        <MapPin size={12}/> Nom du bar / lieu <span className="text-red-500">*</span>
+                                    </label>
+                                    {scheduledBar && (
+                                        <div className="flex items-start gap-3 rounded-2xl bg-gray-50 p-4">
+                                            {scheduledBar.thumb_url ? (
+                                                <img
+                                                    src={scheduledBar.thumb_url}
+                                                    alt=""
+                                                    width={40}
+                                                    height={60}
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    className="h-[60px] w-10 shrink-0 rounded object-cover"
+                                                />
+                                            ) : (
+                                                <span aria-hidden="true" className="shrink-0 text-2xl">
+                                                    {scheduledBar.icon}
+                                                </span>
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate font-black text-sm text-slate-800">
+                                                    {scheduledBar.name}
+                                                </p>
+                                                <p className="mt-0.5 truncate text-xs text-gray-500">
+                                                    {[scheduledBar.address, scheduledBar.district]
+                                                        .filter(Boolean)
+                                                        .join(' · ') || scheduledBar.city}
+                                                </p>
+                                                <p className="mt-1 text-[9px] font-black uppercase tracking-wider text-gray-400">
+                                                    {scheduledBar.rarity_label}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+                                    <input
+                                        type="text" placeholder="Ex: Bar Le Central..."
+                                        value={locationName} readOnly disabled
+                                        className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                                    />
+                                </div>
+                            ) : (
+                                <BarCombobox
+                                    value={selection}
+                                    onChange={setSelection}
+                                    origin={liveLocation}
+                                    freeTextPlaceholder="Ex: Bar Le Central..."
+                                    label="Nom du bar / lieu"
+                                    freeTextLabel="Nom libre du bar / lieu"
+                                    warnOutOfRange
                                 />
-                            </div>
+                            )}
                         </div>
 
                         <div className="absolute bottom-8 left-8 right-8">

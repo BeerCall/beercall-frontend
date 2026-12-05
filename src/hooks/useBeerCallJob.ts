@@ -1,8 +1,22 @@
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 
 import type { BeerCallJobStatus, BeerCallJobResult } from '../types/api';
+
+/**
+ * Rafraîchit tout ce qu'une capture Bardex peut changer : la squad, les
+ * révélations en attente, la collection, le catalogue (flag `captured`) et le
+ * profil (capsules). Appelé après un job `succeeded`, un start ou un join.
+ */
+export function invalidateCaptureQueries(queryClient: QueryClient, squadId: string) {
+  void queryClient.invalidateQueries({ queryKey: ['squad', squadId] });
+  void queryClient.invalidateQueries({ queryKey: ['bardex', 'pending-reveals'] });
+  void queryClient.invalidateQueries({ queryKey: ['bardex', 'collection'] });
+  void queryClient.invalidateQueries({ queryKey: ['bardex', 'bars'] });
+  void queryClient.invalidateQueries({ queryKey: ['profile'] });
+}
+
 const terminal = (status?: BeerCallJobStatus | null) =>
   status === 'succeeded' || status === 'rejected' || status === 'failed';
 
@@ -33,7 +47,7 @@ export function useBeerCallJob(squadId: string, jobId: string | null, trackingTi
 
   useEffect(() => {
     if (status === 'succeeded') {
-      void queryClient.invalidateQueries({ queryKey: ['squad', squadId] });
+      invalidateCaptureQueries(queryClient, squadId);
     }
   }, [status, squadId, queryClient]);
 
