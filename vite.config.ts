@@ -73,7 +73,7 @@ export default defineConfig({
                 type: 'module'
             },
             injectManifest: {
-                globIgnores: ['**/node_modules/**/*', '**/animations/**', 'animations/**'],
+                globIgnores: ['**/node_modules/**/*', '**/animations/**', 'animations/**', '**/bardex/**', 'bardex/**'],
             },
             includeAssets: [
                 'favicon.svg',

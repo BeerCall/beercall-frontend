@@ -62,15 +62,15 @@ if (!hasIndexHtml || !hasJsAsset || !hasCssAsset || !hasManifestOrPwa) {
   process.exit(1);
 }
 
-// 2. Vérification de l'exclusion absolue des animations et des fichiers .gz
+// 2. Vérification de l'exclusion absolue des animations, des assets Bardex lazy et des fichiers .gz
 const forbiddenAnimationEntries = entries.filter(e => {
   if (typeof e.url !== 'string') return false;
   const u = e.url.toLowerCase();
-  return u.includes('animation') || u.includes('/animations') || u.endsWith('.gz');
+  return u.includes('animation') || u.includes('/animations') || u.includes('bardex/') || u.startsWith('bardex/') || u.endsWith('.gz');
 });
 
 if (forbiddenAnimationEntries.length > 0) {
-  console.error('[check-animation-precache] ERREUR CRITIQUE: Des assets d\'animation ou fichiers .gz ont été trouvés dans le précache:');
+  console.error('[check-animation-precache] ERREUR CRITIQUE: Des assets d\'animation, Bardex ou fichiers .gz ont été trouvés dans le précache:');
   forbiddenAnimationEntries.forEach(e => console.error(`  - ${e.url} (revision: ${e.revision})`));
   process.exit(1);
 }
@@ -91,6 +91,7 @@ for (const pattern of forbiddenRawPatterns) {
 
 console.log('[check-animation-precache] SUCCÈS:');
 console.log(`  - 0 asset d'animation dans le précache Workbox.`);
+console.log(`  - 0 asset Bardex (cartes/vignettes) dans le précache Workbox.`);
 console.log(`  - 0 fichier .gz précompressé dans le précache.`);
 console.log(`  - App Shell complet préservé (${entries.length} entrées: HTML, JS, CSS, PWA).`);
 process.exit(0);
