@@ -1,4 +1,4 @@
-import {useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent} from 'react';
+import {useEffect, useId, useRef, useState, type FocusEvent} from 'react';
 import {motion, AnimatePresence} from 'framer-motion';
 import {X, Clock, CalendarClock, Info, Beer} from 'lucide-react';
 import {isAxiosError} from 'axios';
@@ -9,16 +9,16 @@ import type {BarOut} from '../../types/bardex';
 import {toast} from '../../store/useToastStore';
 
 /**
- * Centre le champ qui reçoit le focus dans la zone défilante. Sur iPhone, le
- * pied fixe « Programmer » masquait sinon le champ « Nom de l'apéro ».
- * La combobox gère elle-même le défilement de sa liste.
+ * Amène le champ qui reçoit le focus dans la zone défilante (le pied est dans
+ * le flux, plus rien ne le recouvre). La combobox est calée en haut de la zone
+ * pour laisser sa liste visible dessous ; les autres champs sont centrés.
  */
 function scrollFocusedFieldIntoView(event: FocusEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    if (target.getAttribute('role') === 'combobox') return;
+    const block = target.getAttribute('role') === 'combobox' ? 'start' : 'center';
     requestAnimationFrame(() => {
-        target.scrollIntoView({block: 'center', inline: 'nearest'});
+        target.scrollIntoView({block, inline: 'nearest'});
     });
 }
 
@@ -29,22 +29,8 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
     const [scheduledFor, setScheduledFor] = useState('');
     const {scheduleApero} = useScheduledAperoMutations(squadId);
     const panelRef = useRef<HTMLDivElement | null>(null);
-    const footerRef = useRef<HTMLDivElement | null>(null);
-    const [footerSpace, setFooterSpace] = useState(0);
     const [keyboardInset, setKeyboardInset] = useState(0);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);
-
-    // Réserve sous le contenu la place exacte du pied fixe (+ safe-area via le
-    // padding calculé) pour que les derniers champs restent atteignables.
-    useLayoutEffect(() => {
-        const footer = footerRef.current;
-        if (!footer) return;
-        const update = () => setFooterSpace(footer.offsetHeight);
-        update();
-        const observer = new ResizeObserver(update);
-        observer.observe(footer);
-        return () => observer.disconnect();
-    }, []);
 
     // Clavier iOS : remonte la feuille au-dessus du clavier (visualViewport)
     // et recentre le champ actif quand la zone visible change.
@@ -58,13 +44,10 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
         const handleResize = () => {
             syncMetrics();
             const active = document.activeElement;
-            if (
-                active instanceof HTMLElement &&
-                active.getAttribute('role') !== 'combobox' &&
-                panelRef.current?.contains(active)
-            ) {
+            if (active instanceof HTMLElement && panelRef.current?.contains(active)) {
+                const block = active.getAttribute('role') === 'combobox' ? 'start' : 'center';
                 requestAnimationFrame(() => {
-                    active.scrollIntoView({block: 'center', inline: 'nearest'});
+                    active.scrollIntoView({block, inline: 'nearest'});
                 });
             }
         };
@@ -80,12 +63,22 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
     const submit = () => {
         const date = new Date(scheduledFor);
         const name = aperoName.trim();
-        if (!name || !coordinates) return;
+        if (!name) return;
         if (Number.isNaN(date.getTime()) || date <= new Date()) return;
         const scheduledForIso = date.toISOString();
-        const payload: ScheduleAperoPayload = selectedBar
-            ? {location_name: name, bar_id: selectedBar.id, scheduled_for: scheduledForIso}
-            : {location_name: name, latitude: coordinates.lat, longitude: coordinates.lng, scheduled_for: scheduledForIso};
+        let payload: ScheduleAperoPayload;
+        if (selectedBar) {
+            // Un bar choisi porte les coordonnées : un point carte peut manquer.
+            payload = {location_name: name, bar_id: selectedBar.id, scheduled_for: scheduledForIso};
+        } else {
+            if (!coordinates) return;
+            payload = {
+                location_name: name,
+                latitude: coordinates.lat,
+                longitude: coordinates.lng,
+                scheduled_for: scheduledForIso,
+            };
+        }
         scheduleApero.mutate(
             payload,
             {
@@ -101,11 +94,14 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
     };
 
     const dateObj = new Date(scheduledFor);
-    const isFormValid = aperoName.trim().length > 0 && scheduledFor !== '' && !Number.isNaN(dateObj.getTime()) && dateObj > new Date();
+    // Sans point carte, un bar sélectionné suffit à programmer (F11-4).
+    const hasOrigin = coordinates !== null || selectedBar !== null;
+    const isFormValid = hasOrigin && aperoName.trim().length > 0 && scheduledFor !== ''
+        && !Number.isNaN(dateObj.getTime()) && dateObj > new Date();
 
     return (
         <AnimatePresence>
-            {isOpen && coordinates && (
+            {isOpen && (
                 <>
                     <motion.div
                         initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}}
@@ -119,6 +115,9 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                         className="fixed bottom-0 left-0 right-0 bg-white rounded-t-[3rem] p-8 z-[121] shadow-2xl flex flex-col max-h-[90vh]"
                         style={{
                             bottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+                            // Clavier ouvert : la safe-area est déjà au-dessus du
+                            // clavier, on ne la compte pas deux fois (F11-3).
+                            paddingBottom: keyboardInset > 0 ? undefined : 'calc(2rem + env(safe-area-inset-bottom))',
                             maxHeight: viewportHeight !== null
                                 ? `min(90vh, ${Math.max(240, Math.round(viewportHeight - 12))}px)`
                                 : undefined,
@@ -134,9 +133,8 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                         </div>
 
                         <div
-                            className="flex-1 overflow-y-auto space-y-6"
+                            className="min-h-0 flex-1 overflow-y-auto space-y-6"
                             onFocus={scrollFocusedFieldIntoView}
-                            style={{paddingBottom: `calc(${footerSpace}px + env(safe-area-inset-bottom))`}}
                         >
                             {/* INFOS DU LIEU */}
                             <div className="space-y-6">
@@ -192,11 +190,9 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                             </div>
                         </div>
 
-                        <div
-                            ref={footerRef}
-                            className="absolute left-8 right-8"
-                            style={{bottom: 'calc(2rem + env(safe-area-inset-bottom))'}}
-                        >
+                        {/* Pied dans le flux : la zone défilante s'arrête au-dessus,
+                            plus rien n'est masqué sous le bouton (F11-1). */}
+                        <div className="shrink-0 pt-4">
                             <button 
                                 onClick={submit}
                                 disabled={scheduleApero.isPending || !isFormValid}

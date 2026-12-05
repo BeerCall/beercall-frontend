@@ -344,6 +344,16 @@ input, textarea {
     );
 }
 
+/* Flottement au repos de la carte (vitrine `cardFloatIdle`). */
+@keyframes bardex-card-float {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -5px; }
+}
+
+.bardex-card-float {
+    animation: bardex-card-float 3.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .bardex-holo-beam {
         display: none;

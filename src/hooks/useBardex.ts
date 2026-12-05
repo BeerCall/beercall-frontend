@@ -70,9 +70,10 @@ export function useMarkRevealed() {
         retry: 2,
         onSuccess: () => {
             // La carte vient d'être révélée : rafraîchir l'attente, la collection
-            // (compteurs/grille) et le profil (capsules créditées).
+            // (compteurs/grille), les stats du bar (podium/visites) et le profil.
             queryClient.invalidateQueries({queryKey: ['bardex', 'pending-reveals']});
             queryClient.invalidateQueries({queryKey: ['bardex', 'collection']});
+            queryClient.invalidateQueries({queryKey: ['bardex', 'bar-stats']});
             queryClient.invalidateQueries({queryKey: ['profile']});
         },
     });

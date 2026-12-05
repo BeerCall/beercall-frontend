@@ -14,6 +14,7 @@ export function invalidateCaptureQueries(queryClient: QueryClient, squadId: stri
   void queryClient.invalidateQueries({ queryKey: ['bardex', 'pending-reveals'] });
   void queryClient.invalidateQueries({ queryKey: ['bardex', 'collection'] });
   void queryClient.invalidateQueries({ queryKey: ['bardex', 'bars'] });
+  void queryClient.invalidateQueries({ queryKey: ['bardex', 'bar-stats'] });
   void queryClient.invalidateQueries({ queryKey: ['profile'] });
 }
 

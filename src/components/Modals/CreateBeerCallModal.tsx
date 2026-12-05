@@ -1,4 +1,4 @@
-import {useState, useEffect, useLayoutEffect, useId, useRef, type FocusEvent} from 'react';
+import {useState, useEffect, useId, useRef, type FocusEvent} from 'react';
 import type {AxiosResponse} from 'axios';
 import {X, Send, Beer} from 'lucide-react';
 import {motion, AnimatePresence} from 'framer-motion';
@@ -16,16 +16,16 @@ import type {BarOut} from '../../types/bardex';
 type SubmissionPhase = 'idle' | 'preparing' | 'uploading';
 
 /**
- * Centre le champ qui reçoit le focus dans la zone défilante. Sur iPhone, le
- * pied fixe « Lancer l'appel » masquait sinon le champ « Nom de l'apéro ».
- * La combobox gère elle-même le défilement de sa liste.
+ * Amène le champ qui reçoit le focus dans la zone défilante (le pied est dans
+ * le flux, plus rien ne le recouvre). La combobox est calée en haut de la zone
+ * pour laisser sa liste visible dessous ; les autres champs sont centrés.
  */
 function scrollFocusedFieldIntoView(event: FocusEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    if (target.getAttribute('role') === 'combobox') return;
+    const block = target.getAttribute('role') === 'combobox' ? 'start' : 'center';
     requestAnimationFrame(() => {
-        target.scrollIntoView({block: 'center', inline: 'nearest'});
+        target.scrollIntoView({block, inline: 'nearest'});
     });
 }
 
@@ -54,8 +54,6 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
     const handledJob = useRef<string | null>(null);
     const panelRef = useRef<HTMLDivElement | null>(null);
-    const footerRef = useRef<HTMLDivElement | null>(null);
-    const [footerSpace, setFooterSpace] = useState(0);
     const [keyboardInset, setKeyboardInset] = useState(0);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);
 
@@ -157,18 +155,6 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
         }
     }, [photoFile]);
 
-    // Réserve sous le contenu la place exacte du pied fixe (+ safe-area via le
-    // padding calculé) pour que « Nom de l'apéro » reste atteignable.
-    useLayoutEffect(() => {
-        const footer = footerRef.current;
-        if (!footer) return;
-        const update = () => setFooterSpace(footer.offsetHeight);
-        update();
-        const observer = new ResizeObserver(update);
-        observer.observe(footer);
-        return () => observer.disconnect();
-    }, []);
-
     // Clavier iOS : remonte la feuille au-dessus du clavier (visualViewport)
     // et recentre le champ actif quand la zone visible change.
     useEffect(() => {
@@ -181,13 +167,10 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
         const handleResize = () => {
             syncMetrics();
             const active = document.activeElement;
-            if (
-                active instanceof HTMLElement &&
-                active.getAttribute('role') !== 'combobox' &&
-                panelRef.current?.contains(active)
-            ) {
+            if (active instanceof HTMLElement && panelRef.current?.contains(active)) {
+                const block = active.getAttribute('role') === 'combobox' ? 'start' : 'center';
                 requestAnimationFrame(() => {
-                    active.scrollIntoView({block: 'center', inline: 'nearest'});
+                    active.scrollIntoView({block, inline: 'nearest'});
                 });
             }
         };
@@ -322,6 +305,9 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                         className="fixed bottom-0 left-0 right-0 bg-white rounded-t-[3rem] p-8 z-[101] shadow-2xl flex flex-col max-h-[90vh]"
                         style={{
                             bottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+                            // Clavier ouvert : la safe-area est déjà au-dessus du
+                            // clavier, on ne la compte pas deux fois (F11-3).
+                            paddingBottom: keyboardInset > 0 ? undefined : 'calc(2rem + env(safe-area-inset-bottom))',
                             maxHeight: viewportHeight !== null
                                 ? `min(90vh, ${Math.max(240, Math.round(viewportHeight - 12))}px)`
                                 : undefined,
@@ -336,9 +322,8 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                         </div>
 
                         <div
-                            className="flex-1 overflow-y-auto space-y-6"
+                            className="min-h-0 flex-1 overflow-y-auto space-y-6"
                             onFocus={scrollFocusedFieldIntoView}
-                            style={{paddingBottom: `calc(${footerSpace}px + env(safe-area-inset-bottom))`}}
                         >
                             {/* APERÇU DE LA PHOTO */}
                             <div
@@ -429,11 +414,9 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                             )}
                         </div>
 
-                        <div
-                            ref={footerRef}
-                            className="absolute left-8 right-8"
-                            style={{bottom: 'calc(2rem + env(safe-area-inset-bottom))'}}
-                        >
+                        {/* Pied dans le flux : la zone défilante s'arrête au-dessus,
+                            plus rien n'est masqué sous le bouton (F11-1). */}
+                        <div className="shrink-0 pt-4">
                             {trackingUnavailable && (
                                 <div role="status" className="mb-3 text-sm text-gray-900">
                                     Suivi indisponible : votre demande est conservée, son résultat reste inconnu.

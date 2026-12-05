@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {PointerEvent as ReactPointerEvent} from 'react';
 import {useReducedMotion} from 'framer-motion';
 import {useBardexBarStats} from '../../hooks/useBardex';
@@ -20,6 +20,8 @@ interface BardexInspectorProps {
 interface RaritySceneStyle {
     /** Cadre extérieur (5 px) de la vitrine mobile. */
     frame: string;
+    /** Tranche de la carte (vitrine `card-thickness`). */
+    edge: string;
     /** Fond intérieur du recto. */
     innerBg: string;
     /** Pastille de rareté du recto. */
@@ -32,24 +34,28 @@ interface RaritySceneStyle {
 const RARITY_SCENE: Record<BarRarity, RaritySceneStyle> = {
     common: {
         frame: 'bg-gradient-to-br from-slate-300 via-slate-400 to-slate-500',
+        edge: 'bg-slate-500',
         innerBg: 'bg-white',
         pill: 'bg-slate-800 text-white',
         hasPrism: false,
     },
     rare: {
         frame: 'bg-gradient-to-br from-cyan-400 via-sky-500 to-blue-600',
+        edge: 'bg-cyan-700',
         innerBg: 'bg-gradient-to-b from-cyan-50 via-white to-sky-50/50',
         pill: 'bg-cyan-600 text-white',
         hasPrism: false,
     },
     epic: {
         frame: 'bg-gradient-to-br from-purple-400 via-fuchsia-500 to-indigo-600',
+        edge: 'bg-purple-700',
         innerBg: 'bg-gradient-to-b from-purple-50 via-white to-fuchsia-50/60',
         pill: 'bg-purple-700 text-white',
         hasPrism: true,
     },
     legendary: {
         frame: 'bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500',
+        edge: 'bg-amber-600',
         innerBg: 'bg-gradient-to-b from-amber-50 via-white to-amber-50',
         pill: 'bg-slate-950 text-amber-300',
         hasPrism: true,
@@ -64,6 +70,18 @@ const RARITY_ACCENT: Record<BarRarity, string> = {
 };
 
 const PODIUM_LABELS = ['👑 MAIRE', '🥈 PILIER', '🥉 SOLDAT'];
+
+/**
+ * Carte dessinée à la taille de la vitrine mobile (`#mobile-workspace`) puis
+ * mise à l'échelle selon la place disponible : les proportions des textes et
+ * des cadres restent celles de la vitrine (R6/F-4).
+ */
+const CARD_WIDTH = 176;
+const CARD_HEIGHT = 248;
+const CARD_MIN_SCALE = 0.4;
+const CARD_MAX_SCALE = 1.6;
+/** Seuil au-delà duquel un appui devient un glissement (capture du pointeur). */
+const DRAG_THRESHOLD = 8;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -129,6 +147,7 @@ export default function BardexInspector({card, isLoading, isError, isOwnProfile}
                 stats={statsQuery.data ?? null}
                 statsLoading={statsQuery.isLoading}
                 statsError={statsQuery.isError}
+                isOwnProfile={isOwnProfile}
             />
         </section>
     );
@@ -139,6 +158,15 @@ interface BardexShowcaseSceneProps {
     stats: BardexBarStatsOut | null;
     statsLoading: boolean;
     statsError: boolean;
+    isOwnProfile: boolean;
+}
+
+interface DragState {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+    captured: boolean;
 }
 
 /**
@@ -146,17 +174,25 @@ interface BardexShowcaseSceneProps {
  * et retournement au tap. Les transformations sont appliquées par refs pour ne
  * pas re-rendre React à chaque mouvement du doigt (vitrine l.1050+).
  */
-function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShowcaseSceneProps) {
+function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfile}: BardexShowcaseSceneProps) {
     const reduceMotion = useReducedMotion() ?? false;
     const [flipped, setFlipped] = useState(false);
     const [imageFailed, setImageFailed] = useState(false);
 
+    const stageRef = useRef<HTMLDivElement>(null);
+    const frameRef = useRef<HTMLDivElement>(null);
+    const scaleRef = useRef<HTMLDivElement>(null);
     const tiltRef = useRef<HTMLDivElement>(null);
     const holoRef = useRef<HTMLDivElement>(null);
     const prismRef = useRef<HTMLDivElement>(null);
     const shadowRef = useRef<HTMLDivElement>(null);
-    const dragRef = useRef<{pointerId: number; startX: number; startY: number; moved: boolean} | null>(null);
+    const dragRef = useRef<DragState | null>(null);
     const suppressClickRef = useRef(false);
+    const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const faceIdBase = useId();
+    const frontFaceId = `${faceIdBase}-front`;
+    const backFaceId = `${faceIdBase}-back`;
 
     const scene = RARITY_SCENE[card.rarity] ?? RARITY_SCENE.common;
     const accent = RARITY_ACCENT[card.rarity] ?? RARITY_ACCENT.common;
@@ -167,7 +203,45 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
         ? `${card.address}${card.district ? ` • ${card.district}` : ''}`
         : `${card.district ?? card.city}, ${card.city}`;
     const podium = stats?.podium.slice(0, 3) ?? [];
-    const mayorName = stats?.podium[0]?.username;
+    const mayorName = stats?.podium[0]?.username ?? null;
+    // `my_visits` compte toujours les visites du lecteur : sur le profil d'un
+    // autre membre, « TES VIS. » lève l'ambiguïté (S-4).
+    const visitsLabel = isOwnProfile ? 'VIS.' : 'TES VIS.';
+
+    // Mise à l'échelle de la carte 176×248 dans l'espace disponible.
+    useLayoutEffect(() => {
+        const stage = stageRef.current;
+        const frame = frameRef.current;
+        const scaler = scaleRef.current;
+        if (!stage || !frame || !scaler) return;
+        const update = () => {
+            const availableWidth = stage.clientWidth;
+            const availableHeight = stage.clientHeight;
+            if (availableWidth <= 0 || availableHeight <= 0) return;
+            const next = clamp(
+                Math.min(availableWidth / CARD_WIDTH, availableHeight / CARD_HEIGHT),
+                CARD_MIN_SCALE,
+                CARD_MAX_SCALE,
+            );
+            scaler.style.transform = `scale(${next})`;
+            frame.style.width = `${CARD_WIDTH * next}px`;
+            frame.style.height = `${CARD_HEIGHT * next}px`;
+        };
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(stage);
+        return () => observer.disconnect();
+    }, []);
+
+    // Le minuteur anti-click d'un glissement ne doit pas survivre au démontage.
+    useEffect(() => {
+        return () => {
+            if (suppressTimerRef.current !== null) {
+                clearTimeout(suppressTimerRef.current);
+                suppressTimerRef.current = null;
+            }
+        };
+    }, []);
 
     const applyTilt = (rotateX: number, rotateY: number, resetting = false) => {
         const tilt = tiltRef.current;
@@ -192,18 +266,21 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
 
     const resetTilt = () => {
         dragRef.current = null;
+        if (!reduceMotion) tiltRef.current?.classList.add('bardex-card-float');
         applyTilt(0, 0, true);
     };
 
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (reduceMotion) return;
         if (event.pointerType === 'mouse' && event.button !== 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
+        // Le flottement est suspendu tant que le doigt est posé (vitrine).
+        tiltRef.current?.classList.remove('bardex-card-float');
         dragRef.current = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
             moved: false,
+            captured: false,
         };
     };
 
@@ -212,20 +289,35 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
         if (reduceMotion || !drag || drag.pointerId !== event.pointerId) return;
         const dx = event.clientX - drag.startX;
         const dy = event.clientY - drag.startY;
-        if (Math.hypot(dx, dy) > 8) drag.moved = true;
+        if (!drag.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+            drag.moved = true;
+            // Capture seulement au-delà du seuil : un appui simple doit laisser
+            // le `click` atteindre le bouton de retournement (Chromium/F-2).
+            try {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                drag.captured = true;
+            } catch {
+                // Le pointeur a pu être relâché entre le move et la capture.
+            }
+        }
         applyTilt(clamp(-dy * 0.45, -35, 35), clamp(dx * 0.55, -52, 52));
     };
 
-    const handlePointerEnd = () => {
-        const wasDrag = dragRef.current?.moved ?? false;
-        resetTilt();
-        if (wasDrag) {
-            // Un glissement ne doit pas déclencher le retournement au relâchement.
-            suppressClickRef.current = true;
-            window.setTimeout(() => {
-                suppressClickRef.current = false;
-            }, 350);
+    const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const drag = dragRef.current;
+        const wasDrag = drag?.moved ?? false;
+        if (drag?.captured && event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
         }
+        resetTilt();
+        if (!wasDrag) return;
+        // Un glissement ne doit pas déclencher le retournement au relâchement.
+        suppressClickRef.current = true;
+        if (suppressTimerRef.current !== null) clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = setTimeout(() => {
+            suppressClickRef.current = false;
+            suppressTimerRef.current = null;
+        }, 350);
     };
 
     const toggleFlip = () => {
@@ -238,6 +330,7 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
 
     const frontFace = (
         <div
+            id={frontFaceId}
             aria-hidden={flipped}
             className={`absolute inset-0 overflow-hidden rounded-[20px] p-[5px] shadow-[0_20px_42px_rgba(15,23,42,0.26)] ${scene.frame}`}
             style={{
@@ -255,7 +348,7 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
                 </div>
 
                 <div
-                    className="relative my-1 flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border border-black/15 p-1.5 shadow-inner"
+                    className="relative my-1 flex h-[118px] w-full flex-col justify-between overflow-hidden rounded-xl border border-black/15 p-1.5 shadow-inner"
                     style={gradientStyle(card.gradient)}
                 >
                     {showIllustration && illustration ? (
@@ -322,10 +415,10 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
                 </div>
 
                 <div className="relative z-10 mt-1 grid grid-cols-2 gap-1.5 border-t border-slate-200/80 pt-1">
-                    <div className="whitespace-nowrap rounded-lg bg-slate-900 px-1 py-1 text-center text-[8.5px] font-extrabold text-white">
-                        🔥 {statValue(stats?.my_visits)} VIS.
+                    <div className="min-w-0 truncate whitespace-nowrap rounded-lg bg-slate-900 px-1 py-1 text-center text-[8.5px] font-extrabold text-white">
+                        🔥 {statValue(stats?.my_visits)} {visitsLabel}
                     </div>
-                    <div className="whitespace-nowrap rounded-lg bg-amber-100 px-1 py-1 text-center text-[8.5px] font-extrabold text-amber-800">
+                    <div className="min-w-0 truncate whitespace-nowrap rounded-lg bg-amber-100 px-1 py-1 text-center text-[8.5px] font-extrabold text-amber-800">
                         👥 {statValue(stats?.total_visitors)} SOL.
                     </div>
                 </div>
@@ -345,12 +438,15 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
 
     const backFace = (
         <div
+            id={backFaceId}
             aria-hidden={!flipped}
             className={`absolute inset-0 overflow-hidden rounded-[20px] p-[5px] shadow-[0_20px_42px_rgba(15,23,42,0.3)] ${scene.frame}`}
             style={{
                 backfaceVisibility: 'hidden',
                 WebkitBackfaceVisibility: 'hidden',
-                transform: 'rotateY(180deg) translateZ(3px)',
+                // Sans mouvement réduit, la face arrière est retournée ; en mode
+                // réduit (fondu), elle doit rester droite pour être visible (F-1).
+                transform: reduceMotion ? 'none' : 'rotateY(180deg) translateZ(3px)',
             }}
         >
             <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[15px] bg-[#0F172A] p-2.5 text-white">
@@ -393,64 +489,85 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError}: BardexShow
                 {flipped ? 'Verso PODIUM PILIERS affiché' : 'Recto de la carte affiché'}
             </p>
 
-            <div
-                className="relative max-w-full shrink-0"
-                style={{
-                    height: 'clamp(132px, calc(50vh - 196px - env(safe-area-inset-top, 0px)), 264px)',
-                    aspectRatio: '2 / 3',
-                }}
-            >
+            <div ref={stageRef} className="relative flex h-full w-full items-center justify-center">
                 <div
-                    ref={tiltRef}
-                    className="h-full w-full"
-                    style={{transformStyle: 'preserve-3d'}}
-                    onPointerDown={handlePointerDown}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={handlePointerEnd}
-                    onPointerCancel={resetTilt}
-                    onLostPointerCapture={resetTilt}
-                >
-                    <button
-                        type="button"
-                        onClick={toggleFlip}
-                        aria-label="Retourner la carte"
-                        aria-pressed={flipped}
-                        className="relative block h-full w-full touch-none select-none rounded-[20px] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
-                    >
-                        {reduceMotion ? (
-                            <div className="relative h-full w-full">
-                                <div className={`absolute inset-0 transition-opacity duration-200 ${flipped ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
-                                    {frontFace}
-                                </div>
-                                <div className={`absolute inset-0 transition-opacity duration-200 ${flipped ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-                                    {backFace}
-                                </div>
-                            </div>
-                        ) : (
-                            <div
-                                className="relative h-full w-full"
-                                style={{
-                                    transformStyle: 'preserve-3d',
-                                    transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
-                                    transition: 'transform 0.58s cubic-bezier(0.22, 1, 0.36, 1)',
-                                }}
-                            >
-                                {frontFace}
-                                {backFace}
-                            </div>
-                        )}
-                    </button>
-                </div>
-
-                <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -bottom-3 left-1/2 h-3 w-[78%] -translate-x-1/2"
+                    ref={frameRef}
+                    className="relative shrink-0"
+                    style={{width: CARD_WIDTH, height: CARD_HEIGHT}}
                 >
                     <div
-                        ref={shadowRef}
-                        className="h-full w-full rounded-full"
-                        style={{background: 'radial-gradient(ellipse at center, rgba(15, 23, 42, 0.26) 0%, rgba(15, 23, 42, 0) 72%)'}}
-                    />
+                        ref={scaleRef}
+                        className="absolute left-0 top-0"
+                        style={{
+                            width: CARD_WIDTH,
+                            height: CARD_HEIGHT,
+                            transformOrigin: 'top left',
+                            perspective: '1100px',
+                            transformStyle: 'preserve-3d',
+                        }}
+                    >
+                        <div
+                            ref={tiltRef}
+                            className={`relative h-full w-full touch-none select-none ${reduceMotion ? '' : 'bardex-card-float'}`}
+                            style={{transformStyle: 'preserve-3d'}}
+                            onPointerDown={handlePointerDown}
+                            onPointerMove={handlePointerMove}
+                            onPointerUp={handlePointerEnd}
+                            onPointerCancel={resetTilt}
+                            onLostPointerCapture={resetTilt}
+                        >
+                            {/* Tranche de la carte (vitrine `card-thickness`). */}
+                            <div
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute inset-0 rounded-[20px] ${scene.edge}`}
+                                style={{transform: 'translateZ(0px)'}}
+                            />
+
+                            <button
+                                type="button"
+                                onClick={toggleFlip}
+                                aria-label={`${flipped ? 'Afficher le recto' : 'Afficher le verso'} de la carte ${card.name}`}
+                                aria-pressed={flipped}
+                                aria-describedby={flipped ? backFaceId : frontFaceId}
+                                style={{transformStyle: 'preserve-3d'}}
+                                className="relative block h-full w-full touch-none select-none rounded-[20px] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
+                            >
+                                {reduceMotion ? (
+                                    <div className="relative h-full w-full">
+                                        <div className={`absolute inset-0 transition-opacity duration-200 ${flipped ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
+                                            {frontFace}
+                                        </div>
+                                        <div className={`absolute inset-0 transition-opacity duration-200 ${flipped ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+                                            {backFace}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div
+                                        className="relative h-full w-full"
+                                        style={{
+                                            transformStyle: 'preserve-3d',
+                                            transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
+                                            transition: 'transform 0.58s cubic-bezier(0.22, 1, 0.36, 1)',
+                                        }}
+                                    >
+                                        {frontFace}
+                                        {backFace}
+                                    </div>
+                                )}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -bottom-3 left-1/2 h-3 w-[78%] -translate-x-1/2"
+                    >
+                        <div
+                            ref={shadowRef}
+                            className="h-full w-full rounded-full"
+                            style={{background: 'radial-gradient(ellipse at center, rgba(15, 23, 42, 0.26) 0%, rgba(15, 23, 42, 0) 72%)'}}
+                        />
+                    </div>
                 </div>
             </div>
         </>
@@ -488,34 +605,41 @@ function PodiumList({podium, isLoading, isError}: PodiumListProps) {
     }
     return (
         <>
-            {podium.map((entry, index) => (
-                <div
-                    key={entry.user_id}
-                    className={`flex items-center justify-between gap-1 rounded-md px-1.5 py-0.5 ${
-                        index === 0
-                            ? 'border border-amber-400/40 bg-amber-400/20'
-                            : 'border border-white/10 bg-white/5'
-                    }`}
-                >
-                    <span className="min-w-0">
-                        <span
-                            className={`block text-[5.5px] font-black uppercase tracking-wider ${
-                                index === 0 ? 'text-amber-300' : 'text-slate-400'
-                            }`}
-                        >
-                            {PODIUM_LABELS[index]}
+            {podium.map((entry, index) => {
+                // Visiteur hors squads communes : le backend ne fournit ni id ni
+                // pseudo, on l'affiche discrètement, sans lien (S-1).
+                const anonymous = entry.user_id === null;
+                return (
+                    <div
+                        key={`${entry.user_id ?? 'anonyme'}-${index}`}
+                        className={`flex items-center justify-between gap-1 rounded-md px-1.5 py-0.5 ${
+                            index === 0
+                                ? 'border border-amber-400/40 bg-amber-400/20'
+                                : 'border border-white/10 bg-white/5'
+                        }`}
+                    >
+                        <span className="min-w-0">
+                            <span
+                                className={`block text-[5.5px] font-black uppercase tracking-wider ${
+                                    index === 0 ? 'text-amber-300' : 'text-slate-400'
+                                }`}
+                            >
+                                {PODIUM_LABELS[index]}
+                            </span>
+                            <span
+                                className={`block truncate text-[8px] font-extrabold leading-tight ${
+                                    anonymous
+                                        ? 'italic text-slate-400'
+                                        : index === 0 ? 'text-amber-200' : 'text-slate-200'
+                                }`}
+                            >
+                                {entry.username}
+                            </span>
                         </span>
-                        <span
-                            className={`block truncate text-[8px] font-extrabold leading-tight ${
-                                index === 0 ? 'text-amber-200' : 'text-slate-200'
-                            }`}
-                        >
-                            {entry.username}
-                        </span>
-                    </span>
-                    <span className="shrink-0 text-[8px] font-black text-white">{entry.visits}x</span>
-                </div>
-            ))}
+                        <span className="shrink-0 text-[8px] font-black text-white">{entry.visits}x</span>
+                    </div>
+                );
+            })}
         </>
     );
 }

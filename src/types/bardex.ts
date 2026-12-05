@@ -56,9 +56,13 @@ export interface BardexCollectionOut {
     cards: BardexCardOut[];
 }
 
-/** Entrée du podium public d'un bar (R6, endpoint `/bardex/bars/{id}/stats`). */
+/**
+ * Entrée du podium public d'un bar (R6, endpoint `/bardex/bars/{id}/stats`).
+ * `user_id` vaut `null` et `username` « Anonyme » pour un visiteur qui ne
+ * partage aucune squad avec le lecteur (S-1) : aucun lien, style discret.
+ */
 export interface BardexPodiumEntry {
-    user_id: number;
+    user_id: number | null;
     username: string;
     visits: number;
 }
