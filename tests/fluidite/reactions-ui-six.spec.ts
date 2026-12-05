@@ -6,17 +6,19 @@ test('R5 - Piscine : six choix, legacy lisible et retirable, deeplink', async ({
     test.setTimeout(180_000);
     const session = await loginAs(page, request, 'FluiditeDemo');
     const squadId = await fixtures.squadIdByInvite(request, session.accessToken, 'FLUID40');
-    fixtures.seedLegacyOnReferenceApero(squadId, 'E2E excuse reactions');
+    const seeded = fixtures.seedLegacyOnReferenceApero(squadId, 'E2E excuse reactions');
     await page.goto(`/squad/${squadId}`);
     await expect(page.locator('canvas').first()).toBeVisible({timeout: 20_000});
     await page.getByRole('button', {name: /Mondes/}).first().click();
     await expect(page.getByRole('heading', {name: 'Les 3 Mondes'})).toBeVisible({timeout: 20_000});
     await page.locator('button[data-world-tab="piscine"]').click();
-    const bubble = page.locator('[data-world-excuse]').first();
+    const bubble = page.locator('[data-world-excuse]').filter({hasText: seeded.excuse});
     await expect(bubble).toBeVisible({timeout: 30_000});
-    await expect(page.locator('[aria-label*="Cul-Sec (ancien)"]').first()).toBeVisible({timeout: 20_000});
+    await expect(bubble.locator('[aria-label*="Cul-Sec (ancien)"]')).toBeVisible({timeout: 20_000});
 
-    await bubble.locator('button[aria-haspopup="dialog"]').click();
+    const trigger = bubble.locator('button[aria-haspopup="dialog"]');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({timeout: 10_000});
     await expect(dialog.locator('.reaction-choice')).toHaveCount(6);
@@ -39,11 +41,14 @@ test('R6 - chat : six icones, legacy lisible/retirable, selection persistee', as
             reactions: {[String(actorId)]: 'cul_sec', [String(authorId)]: 'tchin'},
         });
         await page.goto(`/squad/${squadId}/chat`);
-        await expect(page.getByText('E2E chat six icones')).toBeVisible({timeout: 30_000});
+        const message = page.getByText('E2E chat six icones');
+        await expect(message).toBeVisible({timeout: 30_000});
         await expect(page.locator('button[aria-label*="Cul-Sec (ancien)"][aria-label*="retirer"]').first())
             .toBeVisible({timeout: 20_000});
-
-        await page.getByRole('button', {name: 'Réagir'}).first().click();
+        const trigger = message.locator('xpath=ancestor::div[.//button[@aria-haspopup="dialog"]][1]')
+            .locator('button[aria-haspopup="dialog"]');
+        await trigger.focus();
+        await page.keyboard.press('Enter');
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible({timeout: 10_000});
         await expect(dialog.locator('.reaction-choice')).toHaveCount(6);

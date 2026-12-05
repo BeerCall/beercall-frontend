@@ -292,8 +292,9 @@ finally:
 export function seedLegacyOnReferenceApero(squadId: number, excuse: string): {
     participantId: number;
     reactorId: number;
+    excuse: string;
 } {
-    return dbJson<{participantId: number; reactorId: number}>(`
+    return dbJson<{participantId: number; reactorId: number; excuse: string}>(`
 import json
 from datetime import datetime, timezone
 from db.database import SessionLocal
@@ -334,7 +335,7 @@ try:
         db.add(AperoExcuseReaction(participant_id=participant.id,
                                    reactor_user_id=reactor.id, reaction='cul_sec'))
         db.commit()
-    print(json.dumps({'participantId': participant.id, 'reactorId': reactor.id}))
+    print(json.dumps({'participantId': participant.id, 'reactorId': reactor.id, 'excuse': participant.excuse}))
 finally:
     db.close()
 `);
