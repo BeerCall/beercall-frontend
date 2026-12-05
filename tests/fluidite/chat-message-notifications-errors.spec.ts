@@ -13,6 +13,7 @@ function token(label: string, suffix: number | string): string {
 
 test('D4 - auteur, membre, apero et identifiants refuses sans effet', async ({request}) => {
     test.setTimeout(150_000);
+    const authorSession = await notifications.accessToken(request, AUTHOR);
     const actorSession = await notifications.accessToken(request, ACTOR);
     const outsiderSession = await notifications.accessToken(request, 'FluiditeOutsider');
     const authorId = fixtures.userId(AUTHOR);
@@ -37,21 +38,21 @@ test('D4 - auteur, membre, apero et identifiants refuses sans effet', async ({re
 
         // Apero rattache a une autre squad.
         const foreign = await chat.postBeerCallMessageNotify(
-            request, actorSession, SQUAD_ID, `bc_${foreignAperoId}`, messageId,
+            request, authorSession, SQUAD_ID, `bc_${foreignAperoId}`, messageId,
         );
         expect(foreign.status()).toBe(404);
 
         // Identifiants invalides.
         const badMessage = await chat.postMessageNotify(
-            request, actorSession, SQUAD_ID, 'bad.id',
+            request, authorSession, SQUAD_ID, 'bad.id',
         );
         expect(badMessage.status()).toBe(422);
         const tooLong = await chat.postMessageNotify(
-            request, actorSession, SQUAD_ID, 'm'.repeat(65),
+            request, authorSession, SQUAD_ID, 'm'.repeat(65),
         );
         expect(tooLong.status()).toBe(422);
         const badBeerCall = await chat.postBeerCallMessageNotify(
-            request, actorSession, SQUAD_ID, 'bad', messageId,
+            request, authorSession, SQUAD_ID, 'bad', messageId,
         );
         expect(badBeerCall.status()).toBe(422);
 
@@ -67,7 +68,7 @@ test('D4 - auteur, membre, apero et identifiants refuses sans effet', async ({re
 
 test('D5 - chat apero : route bc_, tag de conversation et donnees de clic', async ({request}) => {
     test.setTimeout(150_000);
-    const session = await notifications.accessToken(request, ACTOR);
+    const session = await notifications.accessToken(request, AUTHOR);
     const authorId = fixtures.userId(AUTHOR);
     const recipient = chat.squadMembers(SQUAD_ID)
         .find((member) => member.username === 'FluiditeUser_5');
@@ -119,7 +120,7 @@ test('D5 - chat apero : route bc_, tag de conversation et donnees de clic', asyn
 
 test('D6 - RTDB indisponible : 503 sans evenement ni reservation', async ({request}) => {
     test.setTimeout(120_000);
-    const session = await notifications.accessToken(request, ACTOR);
+    const session = await notifications.accessToken(request, AUTHOR);
     const authorId = fixtures.userId(AUTHOR);
     const messageId = `e2e-d6-${Date.now().toString(36)}`;
     const ref = chat.chatScopeRef(SQUAD_ID, messageId);

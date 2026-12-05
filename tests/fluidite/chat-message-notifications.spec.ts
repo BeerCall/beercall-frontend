@@ -3,7 +3,6 @@ import * as notifications from './notificationFixtures';
 import * as chat from './chatMessageFixtures';
 import * as fixtures from './reactionFixtures';
 
-const ACTOR = 'FluiditeDemo';
 const AUTHOR = 'FluiditeUser_2';
 const SQUAD_ID = chat.SQUAD_ID;
 const EXCERPT_LIMIT = 80;
@@ -14,7 +13,7 @@ function token(label: string, suffix: number | string): string {
 
 test('D1 - message squad : un push par membre sauf auteur, extrait tronqué et tag conversation', async ({request}) => {
     test.setTimeout(180_000);
-    const session = await notifications.accessToken(request, ACTOR);
+    const session = await notifications.accessToken(request, AUTHOR);
     const members = chat.squadMembers(SQUAD_ID);
     const author = members.find((member) => member.username === AUTHOR);
     if (!author) throw new Error('Auteur de fixture absent de la squad');
@@ -79,7 +78,7 @@ test('D1 - message squad : un push par membre sauf auteur, extrait tronqué et t
 
 test('D2 - deux messages meme conversation : meme tag et renotify', async ({request}) => {
     test.setTimeout(120_000);
-    const session = await notifications.accessToken(request, ACTOR);
+    const session = await notifications.accessToken(request, AUTHOR);
     const authorId = fixtures.userId(AUTHOR);
     const recipient = chat.squadMembers(SQUAD_ID)
         .find((member) => member.username === 'FluiditeUser_3');
@@ -127,7 +126,7 @@ test('D2 - deux messages meme conversation : meme tag et renotify', async ({requ
 
 test('D3 - rejeu du POST du meme message : aucun second evenement', async ({request}) => {
     test.setTimeout(120_000);
-    const session = await notifications.accessToken(request, ACTOR);
+    const session = await notifications.accessToken(request, AUTHOR);
     const authorId = fixtures.userId(AUTHOR);
     const recipient = chat.squadMembers(SQUAD_ID)
         .find((member) => member.username === 'FluiditeUser_4');
