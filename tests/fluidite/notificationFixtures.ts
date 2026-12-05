@@ -39,6 +39,8 @@ export interface SinkRecord {
     event_id: string;
     message: {title: string; body: string};
     data: Record<string, string>;
+    tag?: string;
+    renotify?: boolean;
 }
 
 export interface ConsumerState {
