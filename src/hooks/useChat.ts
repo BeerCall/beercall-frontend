@@ -1,7 +1,8 @@
 // src/hooks/useChat.ts
-import {useEffect, useState, useCallback} from 'react';
+import {useEffect, useRef, useState, useCallback} from 'react';
 import {onValue, push, orderByChild, query, limitToLast} from 'firebase/database';
 import {squadChatRef, beerCallChatRef} from '../lib/firebase';
+import {notifyChatMessage} from '../lib/chatMessageNotify';
 import type {ChatMessage} from '../types/chat';
 
 interface ChatState {
@@ -26,6 +27,25 @@ export function useChat(squadId: string | undefined, beerCallId?: string | undef
         loading: loadingWhenReady,
         error: null,
     }));
+
+    const mountedRef = useRef(true);
+    const scopeRef = useRef(scope);
+    scopeRef.current = scope;
+    const notifyControllers = useRef<Set<AbortController>>(new Set());
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    // Un changement de conversation ou un démontage annule les POST de
+    // notification encore en vol : aucune tentative ne part pour l'ancien scope.
+    useEffect(() => () => {
+        notifyControllers.current.forEach((controller) => controller.abort());
+        notifyControllers.current.clear();
+    }, [scope]);
 
     // Un changement de scope/session rend immédiatement l'ancien état invisible,
     // sans setState synchrone dans l'effet : aucune fuite d'un autre compte.
@@ -98,13 +118,29 @@ export function useChat(squadId: string | undefined, beerCallId?: string | undef
             };
             const linkedBeerCallId = beerCallId || payload.beerCallId;
             if (linkedBeerCallId) message.beerCallId = linkedBeerCallId;
-            await push(target, message);
+            const created = await push(target, message);
+
+            // Notification best-effort après le push RTDB réussi : le serveur
+            // relit le message et ne rejoue jamais l'écriture. Un échec de
+            // notification ne change jamais le résultat de l'envoi.
+            const messageId = created.key;
+            if (messageId) {
+                const notifyPath = beerCallId
+                    ? `/squads/${squadId}/beer-calls/${encodeURIComponent(beerCallId)}/messages/${encodeURIComponent(messageId)}/message-notify`
+                    : `/squads/${squadId}/messages/${encodeURIComponent(messageId)}/message-notify`;
+                const sendScope = scope;
+                void notifyChatMessage(
+                    notifyPath,
+                    () => mountedRef.current && scopeRef.current === sendScope,
+                    notifyControllers.current,
+                ).catch(() => undefined);
+            }
             return true;
         } catch (e) {
             console.error('❌ Échec envoi message:', e);
             return false;
         }
-    }, [squadId, beerCallId, enabled]);
+    }, [squadId, beerCallId, enabled, scope]);
 
     return {
         messages: current.messages,
