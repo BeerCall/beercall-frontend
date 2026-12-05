@@ -1,5 +1,5 @@
 import {useMemo, useState, Suspense} from 'react';
-import {useParams, useNavigate} from 'react-router-dom';
+import {useParams, useNavigate, useSearchParams} from 'react-router-dom';
 import {ChevronLeft, Check, Medal, Users, BarChart2} from 'lucide-react';
 import {useQueryClient} from '@tanstack/react-query';
 import {useProfile} from '../hooks/useProfile';
@@ -9,6 +9,7 @@ import {api} from '../lib/api';
 import { ProfileAvatarScene } from '../components/3D/ProfileAvatarScene';
 import { ProfileAvatarFallback } from '../components/Profile/ProfileAvatarFallback';
 import VestiairePanel from '../components/Profile/VestiairePanel';
+import BardexPanel from '../components/Profile/BardexPanel';
 import {CapsuleIcon, LogoutIcon, TrophyIcon} from '../components/Profile/ProfileStatIcons';
 import { useGlbManifest } from '../avatar/glb/useGlbManifest';
 import { buildCatalogThumbnailMap } from '../lib/catalogThumbnails';
@@ -16,6 +17,8 @@ import { FF_PERF_PANEL } from '../perf/perfPanelGate';
 import {motion, AnimatePresence} from 'framer-motion';
 import {toast} from "../store/useToastStore.ts";
 import type {AvatarConfig} from '../types/avatar';
+
+type ProfileView = 'vestiaire' | 'infos' | 'bardex';
 
 export default function Profile() {
     const {id} = useParams();
@@ -41,8 +44,34 @@ export default function Profile() {
     }
     const [isSaving, setIsSaving] = useState(false);
 
-    // 🚀 AJOUT DE L'ÉTAT POUR LE SWITCH VESTIAIRE / TROPHÉES
-    const [activeView, setActiveView] = useState<'vestiaire' | 'infos'>('vestiaire');
+    // Onglets du profil : l'URL porte l'onglet courant (`?tab=bardex` depuis l'animation).
+    const [searchParams, setSearchParams] = useSearchParams();
+    const tabParam = searchParams.get('tab');
+    const activeView: ProfileView =
+        tabParam === 'bardex'
+            ? 'bardex'
+            : tabParam === 'infos'
+                ? 'infos'
+                : isOwnProfile
+                    ? 'vestiaire'
+                    : 'infos';
+
+    const setActiveView = (view: ProfileView) => {
+        const next = new URLSearchParams(searchParams);
+        next.set('tab', view);
+        setSearchParams(next, {replace: true});
+    };
+
+    const profileTabs: Array<{id: ProfileView; label: string}> = isOwnProfile
+        ? [
+            {id: 'vestiaire', label: 'Vestiaire'},
+            {id: 'infos', label: 'Trophées'},
+            {id: 'bardex', label: 'Bardex'},
+        ]
+        : [
+            {id: 'infos', label: 'Trophées'},
+            {id: 'bardex', label: 'Bardex'},
+        ];
 
     // Le catalogue vient du manifeste v2, jamais du callback de la scène 3D :
     // il reste rempli même quand l'avatar est en repli sprite (lease WebGL).
@@ -182,26 +211,44 @@ export default function Profile() {
             <div
                 className="flex-1 flex flex-col h-full overflow-hidden animate-in slide-in-from-right duration-500">
 
-                <div className={`h-[50vh] w-full pt-[calc(112px+env(safe-area-inset-top))] ${isOwnProfile ? 'pb-14' : 'pb-4'} relative shrink-0`}>
+                <div className="h-[50vh] w-full pt-[calc(112px+env(safe-area-inset-top))] pb-14 relative shrink-0">
 
-                    {/* 🚀 LE SWITCH DÉPLACÉ EN BAS : Aux pieds de l'avatar, juste au-dessus du panneau ! */}
-                    {isOwnProfile && (
-                        <div
-                            className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-gray-200/80 backdrop-blur-md p-1 rounded-full flex shadow-sm border border-white/50 pointer-events-auto">
-                            <button
-                                onClick={() => setActiveView('vestiaire')}
-                                className={`px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${activeView === 'vestiaire' ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
-                            >
-                                Vestiaire
-                            </button>
-                            <button
-                                onClick={() => setActiveView('infos')}
-                                className={`px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${activeView === 'infos' ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
-                            >
-                                Trophées
-                            </button>
-                        </div>
-                    )}
+                    {/* Onglets du profil : 3 pour soi, Trophées + Bardex pour autrui. */}
+                    <div
+                        role="tablist"
+                        aria-label="Sections du profil"
+                        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-gray-200/80 backdrop-blur-md p-1 rounded-full flex shadow-sm border border-white/50 pointer-events-auto max-w-[calc(100%-1rem)]">
+                        {profileTabs.map(tab => {
+                            const selected = activeView === tab.id;
+                            return (
+                                <div
+                                    key={tab.id}
+                                    role="tab"
+                                    id={`profile-tab-${tab.id}`}
+                                    aria-selected={selected}
+                                    aria-controls="profile-tabpanel"
+                                    tabIndex={0}
+                                    onClick={() => setActiveView(tab.id)}
+                                    onKeyDown={(event) => {
+                                        if (event.key === 'Enter' || event.key === ' ') {
+                                            event.preventDefault();
+                                            setActiveView(tab.id);
+                                        }
+                                    }}
+                                    className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-beer"
+                                >
+                                    {/* Button enfant conservé pour les sélecteurs E2E getByRole('button', …). */}
+                                    <button
+                                        type="button"
+                                        tabIndex={-1}
+                                        className={`px-4 sm:px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all focus:outline-none ${selected ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
 
                     <Suspense fallback={<div className="flex h-full items-center justify-center bg-gray-50"><div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-beer"></div></div>}>
                         <ProfileAvatarScene
@@ -219,7 +266,13 @@ export default function Profile() {
                     </Suspense>
                 </div>
 
-                {/* 🚀 LOGIQUE CORRIGÉE : Si c'est ton profil ET que tu es sur "vestiaire", on affiche le vestiaire. Sinon, on affiche les infos. */}
+                {/* Contenu de l'onglet courant. */}
+                <div
+                    role="tabpanel"
+                    id="profile-tabpanel"
+                    aria-labelledby={`profile-tab-${activeView}`}
+                    className="flex-1 min-h-0 flex flex-col"
+                >
                 {isOwnProfile && activeView === 'vestiaire' ? (
                     <VestiairePanel
                         shopItems={profile.shop_items || []}
@@ -237,8 +290,11 @@ export default function Profile() {
                     />
                 ) : (
                     <div
-                        className="flex-1 bg-white rounded-t-[3rem] shadow-[0_-20px_50px_rgba(0,0,0,0.1)] flex flex-col p-8 overflow-hidden z-20 relative">
-                        <div className="flex-1 overflow-y-auto space-y-8 hide-scrollbar pb-10">
+                        className="flex-1 min-h-0 bg-white rounded-t-[3rem] shadow-[0_-20px_50px_rgba(0,0,0,0.1)] flex flex-col overflow-hidden z-20 relative">
+                        {activeView === 'bardex' ? (
+                            <BardexPanel userRef={profileId} isOwnProfile={isOwnProfile}/>
+                        ) : (
+                        <div className="flex-1 overflow-y-auto space-y-8 hide-scrollbar p-8 pb-10">
                             <div>
                                 {/* 🚀 TEXTE DYNAMIQUE (Mes Squads vs Ses Squads) */}
                                 <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
@@ -325,8 +381,10 @@ export default function Profile() {
                                 Diagnostic de fluidité (local)
                             </button>}
                         </div>
+                        )}
                     </div>
                 )}
+                </div>
             </div>
         </div>
     );
