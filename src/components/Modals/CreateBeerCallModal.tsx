@@ -223,7 +223,8 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
             } else {
                 const axiosError = err as { response?: { status?: number; data?: { detail?: string } } };
                 const detail = axiosError.response?.data?.detail;
-                const outOfRangeWithBar = axiosError.response?.status === 400 && selection?.kind === 'bar';
+                const outOfRangeWithBar = axiosError.response?.status === 400 && selection?.kind === 'bar'
+                    && /approche-toi/.test(detail ?? '');
                 const errorMessage = outOfRangeWithBar
                     ? `${(detail ?? "Ce bar est hors de ta zone").replace(/\s*[.!?]?\s*$/, '')} ou choisis « Autre lieu ».`
                     : detail || "Erreur serveur inattendue";
