@@ -20,10 +20,19 @@ const RARITY_BADGE: Record<BarRarity, string> = {
 function formatCapturedDate(value: string): string {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
+    // Profil d'autrui : le backend renvoie une date seule (minuit UTC). La lire
+    // en UTC évite un affichage J-1 dans les fuseaux négatifs.
+    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const isMidnightUtc =
+        date.getUTCHours() === 0 &&
+        date.getUTCMinutes() === 0 &&
+        date.getUTCSeconds() === 0 &&
+        date.getUTCMilliseconds() === 0;
     return date.toLocaleDateString('fr-FR', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
+        ...(isDateOnly || isMidnightUtc ? {timeZone: 'UTC'} : {}),
     });
 }
 

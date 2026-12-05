@@ -35,18 +35,18 @@ export default function BardexCard({bar, captured, size = 'thumb'}: BardexCardPr
 
     return (
         <article
-            className={`relative flex w-full flex-col overflow-hidden bg-white shadow-md ring-1 ${RARITY_RING[bar.rarity]} ${isFull ? 'rounded-2xl' : 'rounded-xl'}`}
+            className={`relative flex aspect-[2/3] w-full flex-col overflow-hidden bg-white shadow-md ring-1 ${RARITY_RING[bar.rarity]} ${isFull ? 'rounded-2xl' : 'rounded-xl'}`}
         >
             <div
-                className="relative flex aspect-[2/3] w-full items-center justify-center overflow-hidden"
+                className="relative flex aspect-[4/3] w-full shrink-0 items-center justify-center overflow-hidden"
                 style={gradientStyle(bar.gradient)}
             >
                 {showIllustration && illustration ? (
                     <img
                         src={illustration}
                         alt={`Illustration de la carte ${bar.name}`}
-                        width={isFull ? 480 : 160}
-                        height={isFull ? 720 : 240}
+                        width={isFull ? 640 : 240}
+                        height={isFull ? 480 : 180}
                         loading="lazy"
                         decoding="async"
                         className="absolute inset-0 h-full w-full object-cover"
@@ -81,7 +81,7 @@ export default function BardexCard({bar, captured, size = 'thumb'}: BardexCardPr
                 </div>
             </div>
 
-            <div className={`flex min-w-0 items-center gap-1.5 px-2 ${isFull ? 'py-2.5' : 'py-1.5'}`}>
+            <div className={`flex min-h-0 min-w-0 flex-1 items-center gap-1.5 px-2 ${isFull ? 'py-2.5' : 'py-1.5'}`}>
                 <span aria-hidden="true" className={`shrink-0 ${isFull ? 'text-base' : 'text-xs'}`}>
                     {bar.icon}
                 </span>

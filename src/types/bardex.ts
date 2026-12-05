@@ -31,6 +31,11 @@ export interface BarOut {
 
 /** Carte de collection : bar + métadonnées de capture. */
 export interface BardexCardOut extends BarOut {
+    /**
+     * Date de capture ISO-8601. Pour le profil d'autrui, le backend renvoie une
+     * date seule (minuit UTC) : la formater en `timeZone: 'UTC'` pour éviter un
+     * décalage J-1 dans les fuseaux négatifs.
+     */
     captured_at?: string | null;
     active: boolean;
 }
@@ -39,12 +44,6 @@ export interface BardexCardOut extends BarOut {
 export interface BardexCityProgress {
     city: string;
     captured: number;
-    total: number;
-}
-
-/** Ville active proposée par `GET /api/bardex/cities`. */
-export interface BardexCity {
-    city: string;
     total: number;
 }
 

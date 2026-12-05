@@ -140,6 +140,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
 
     const [phase, setPhase] = useState<Phase>('sealed');
     const [shaking, setShaking] = useState(false);
+    const [settled, setSettled] = useState(false);
     const [soundOn, setSoundOn] = useState(() => isSfxEnabled());
 
     const panelRef = useRef<HTMLDivElement>(null);
@@ -154,6 +155,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
     const particlesRef = useRef<Particle[]>([]);
     const rafRef = useRef<number | null>(null);
     const swipeStartX = useRef<number | null>(null);
+    const openedRef = useRef(false);
 
     const schedule = useCallback((callback: () => void, delay: number) => {
         const id = window.setTimeout(callback, delay);
@@ -333,7 +335,8 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
     }, [onClose]);
 
     const handleOpen = useCallback(() => {
-        if (phase !== 'sealed') return;
+        if (openedRef.current || phase !== 'sealed') return;
+        openedRef.current = true;
         unlockAudio();
         if (prefersReducedMotion) {
             setPhase('revealed');
@@ -398,8 +401,6 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
         swipeStartX.current = null;
     };
 
-    if (typeof document === 'undefined') return null;
-
     const isRevealed = phase === 'revealed';
     const location = [bar.district, bar.city].filter(Boolean).join(' • ');
     const flavor = bar.flavor_text || bar.concept_title || `${bar.type}${bar.district ? ` à ${bar.district}` : ''}.`;
@@ -437,7 +438,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
             role="dialog"
             aria-modal="true"
             aria-labelledby="bardex-unlock-title"
-            className={`fixed inset-0 z-[95] h-[100dvh] w-full overflow-hidden bg-[#0B1120] text-white ${
+            className={`fixed inset-0 z-[200] h-[100dvh] w-full overflow-hidden bg-[#0B1120] text-white ${
                 shaking && motion ? 'animate-bardex-screen-shake' : ''
             }`}
         >
@@ -513,13 +514,16 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                 </p>
                             </div>
 
-                            <div className="flex flex-1 flex-col items-center justify-center py-2">
+                            <div className="flex flex-1 flex-col items-center justify-center py-2 perspective-[1100px]">
                                 <div
                                     ref={cardWrapRef}
-                                    className={`relative w-[186px] rounded-[22px] p-[5px] shadow-[0_24px_60px_rgba(0,0,0,0.65)] sm:w-[228px] ${
+                                    className={`relative w-[186px] touch-none rounded-[22px] p-[5px] shadow-[0_24px_60px_rgba(0,0,0,0.65)] sm:w-[228px] ${
                                         RARITY_FRAME[bar.rarity]
-                                    } ${motion ? 'animate-bardex-card-reveal cursor-grab' : 'animate-bardex-fade-in'}`}
+                                    } ${motion ? `cursor-grab ${settled ? '' : 'animate-bardex-card-reveal'}` : 'animate-bardex-fade-in'}`}
                                     style={{transformStyle: 'preserve-3d'}}
+                                    onAnimationEnd={(event) => {
+                                        if (event.target === event.currentTarget) setSettled(true);
+                                    }}
                                     onPointerMove={handleTilt}
                                     onPointerLeave={resetTilt}
                                     onPointerUp={resetTilt}
@@ -632,7 +636,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                 </p>
                             </div>
 
-                            <div className="flex flex-1 flex-col items-center justify-center py-2">
+                            <div className="flex flex-1 flex-col items-center justify-center py-2 perspective-[1100px]">
                                 <button
                                     ref={sealRef}
                                     type="button"

@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {useUserStore} from '../../store/useUserStore';
+import {useGameUIStore} from '../../store/useGameUIStore';
 import {useDocumentVisible} from '../../hooks/useDocumentVisible';
 import {useMarkRevealed, usePendingReveals} from '../../hooks/useBardex';
 import type {BardexRevealOut} from '../../types/bardex';
@@ -21,18 +22,19 @@ export default function BardexRevealHost() {
 function BardexRevealHostInner() {
     const navigate = useNavigate();
     const visible = useDocumentVisible();
+    const isGameScreenOpen = useGameUIStore((state) => state.isGameScreenOpen);
     const {data, refetch} = usePendingReveals();
     const markRevealed = useMarkRevealed();
     const [active, setActive] = useState<BardexRevealOut | null>(null);
     const handledRef = useRef<Set<number>>(new Set());
     const previousVisible = useRef(visible);
 
-    // Un seul overlay à la fois ; jamais celui déjà en cours.
+    // Un seul overlay à la fois ; jamais celui déjà en cours, et rien pendant le GameScreen.
     useEffect(() => {
-        if (active) return;
+        if (active || isGameScreenOpen) return;
         const next = (data ?? []).find((reveal) => !handledRef.current.has(reveal.capture_id));
         if (next) setActive(next);
-    }, [data, active]);
+    }, [data, active, isGameScreenOpen]);
 
     // `visibilitychange` seul, même si le focus fenêtre ne revient pas (iOS).
     useEffect(() => {

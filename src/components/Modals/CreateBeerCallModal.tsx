@@ -6,7 +6,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {api} from '../../lib/api';
 import {toast} from '../../store/useToastStore';
 import type {BeerCall} from '../../types/dashboard';
-import {useBeerCallJob} from '../../hooks/useBeerCallJob';
+import {invalidateCaptureQueries, useBeerCallJob} from '../../hooks/useBeerCallJob';
 import {useBars} from '../../hooks/useBardex';
 import {processBeerCallImage, ImagePreparationError} from '../../lib/processBeerCallImage';
 import {useLocationStore} from '../../store/useLocationStore';
@@ -212,7 +212,7 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
             } else {
                 isSubmittingRef.current = false;
                 setSubmissionPhase('idle');
-                queryClient.invalidateQueries({queryKey: ['squad', squadId]});
+                invalidateCaptureQueries(queryClient, squadId);
                 onClose();
             }
         } catch (err) {
@@ -221,8 +221,12 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
             if (err instanceof ImagePreparationError) {
                 toast.error("Erreur 🚨", err.message);
             } else {
-                const axiosError = err as { response?: { data?: { detail?: string } } };
-                const errorMessage = axiosError.response?.data?.detail || "Erreur serveur inattendue";
+                const axiosError = err as { response?: { status?: number; data?: { detail?: string } } };
+                const detail = axiosError.response?.data?.detail;
+                const outOfRangeWithBar = axiosError.response?.status === 400 && selection?.kind === 'bar';
+                const errorMessage = outOfRangeWithBar
+                    ? `${(detail ?? "Ce bar est hors de ta zone").replace(/\s*[.!?]?\s*$/, '')} ou choisis « Autre lieu ».`
+                    : detail || "Erreur serveur inattendue";
                 toast.error("Erreur 🚨", errorMessage);
             }
         }
@@ -293,11 +297,11 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                                                 <img
                                                     src={scheduledBar.thumb_url}
                                                     alt=""
-                                                    width={40}
-                                                    height={60}
+                                                    width={48}
+                                                    height={36}
                                                     loading="lazy"
                                                     decoding="async"
-                                                    className="h-[60px] w-10 shrink-0 rounded object-cover"
+                                                    className="h-9 w-12 shrink-0 rounded object-cover"
                                                 />
                                             ) : (
                                                 <span aria-hidden="true" className="shrink-0 text-2xl">

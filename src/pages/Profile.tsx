@@ -72,6 +72,7 @@ export default function Profile() {
             {id: 'infos', label: 'Trophées'},
             {id: 'bardex', label: 'Bardex'},
         ];
+    const activeTabLabel = profileTabs.find((tab) => tab.id === activeView)?.label ?? '';
 
     // Le catalogue vient du manifeste v2, jamais du callback de la scène 3D :
     // il reste rempli même quand l'avatar est en repli sprite (lease WebGL).
@@ -213,39 +214,23 @@ export default function Profile() {
 
                 <div className="h-[50vh] w-full pt-[calc(112px+env(safe-area-inset-top))] pb-14 relative shrink-0">
 
-                    {/* Onglets du profil : 3 pour soi, Trophées + Bardex pour autrui. */}
+                    {/* Sélecteur segmenté : 3 sections pour soi, Trophées + Bardex pour autrui. */}
                     <div
-                        role="tablist"
+                        role="group"
                         aria-label="Sections du profil"
                         className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-gray-200/80 backdrop-blur-md p-1 rounded-full flex shadow-sm border border-white/50 pointer-events-auto max-w-[calc(100%-1rem)]">
                         {profileTabs.map(tab => {
                             const selected = activeView === tab.id;
                             return (
-                                <div
+                                <button
                                     key={tab.id}
-                                    role="tab"
-                                    id={`profile-tab-${tab.id}`}
-                                    aria-selected={selected}
-                                    aria-controls="profile-tabpanel"
-                                    tabIndex={0}
+                                    type="button"
+                                    aria-pressed={selected}
                                     onClick={() => setActiveView(tab.id)}
-                                    onKeyDown={(event) => {
-                                        if (event.key === 'Enter' || event.key === ' ') {
-                                            event.preventDefault();
-                                            setActiveView(tab.id);
-                                        }
-                                    }}
-                                    className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-beer"
+                                    className={`px-4 sm:px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-beer ${selected ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
                                 >
-                                    {/* Button enfant conservé pour les sélecteurs E2E getByRole('button', …). */}
-                                    <button
-                                        type="button"
-                                        tabIndex={-1}
-                                        className={`px-4 sm:px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all focus:outline-none ${selected ? 'bg-white text-beer shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
-                                    >
-                                        {tab.label}
-                                    </button>
-                                </div>
+                                    {tab.label}
+                                </button>
                             );
                         })}
                     </div>
@@ -266,11 +251,10 @@ export default function Profile() {
                     </Suspense>
                 </div>
 
-                {/* Contenu de l'onglet courant. */}
+                {/* Contenu de la section courante. */}
                 <div
-                    role="tabpanel"
-                    id="profile-tabpanel"
-                    aria-labelledby={`profile-tab-${activeView}`}
+                    role="region"
+                    aria-label={`Contenu de la section ${activeTabLabel}`}
                     className="flex-1 min-h-0 flex flex-col"
                 >
                 {isOwnProfile && activeView === 'vestiaire' ? (

@@ -1,6 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {api} from '../lib/api';
-import type {BarOut, BardexCity, BardexCollectionOut, BardexRevealOut} from '../types/bardex';
+import type {BarOut, BardexCollectionOut, BardexRevealOut} from '../types/bardex';
 
 const ONE_HOUR = 60 * 60 * 1000;
 
@@ -18,26 +18,14 @@ export function useBars(city?: string) {
     });
 }
 
-/** Collection d'un utilisateur (`me`, id numérique ou `u_<id>`), filtrée par ville. */
-export function useBardexCollection(userRef: string | number, city?: string) {
+/** Collection d'un utilisateur (`me`, id numérique ou `u_<id>`). */
+export function useBardexCollection(userRef: string | number) {
     return useQuery({
-        queryKey: ['bardex', 'collection', userRef, city],
+        queryKey: ['bardex', 'collection', userRef],
         queryFn: async () => {
             const response = await api.get<BardexCollectionOut>(
                 `/bardex/users/${encodeURIComponent(String(userRef))}/collection`,
-                {params: city ? {city} : undefined},
             );
-            return response.data;
-        },
-    });
-}
-
-/** Villes actives et leur total de bars. */
-export function useBardexCities() {
-    return useQuery({
-        queryKey: ['bardex', 'cities'],
-        queryFn: async () => {
-            const response = await api.get<BardexCity[]>('/bardex/cities');
             return response.data;
         },
     });
@@ -59,6 +47,7 @@ export function useMarkRevealed() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (captureId: number) => api.post(`/bardex/captures/${captureId}/revealed`),
+        retry: 2,
         onSuccess: () =>
             queryClient.invalidateQueries({queryKey: ['bardex', 'pending-reveals']}),
     });

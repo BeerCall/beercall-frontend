@@ -193,10 +193,13 @@ export default function BarCombobox({
                 }
                 break;
             case 'Escape':
-                if (!isOpen) return;
                 event.preventDefault();
-                setIsOpen(false);
-                setQuery('');
+                if (isOpen) {
+                    setIsOpen(false);
+                    setQuery('');
+                } else {
+                    onChange(null);
+                }
                 break;
             default:
                 break;
@@ -233,7 +236,7 @@ export default function BarCombobox({
                         type="text"
                         role="combobox"
                         aria-expanded={isOpen}
-                        aria-controls={listboxId}
+                        aria-controls={isOpen ? listboxId : undefined}
                         aria-autocomplete="list"
                         aria-haspopup="listbox"
                         aria-activedescendant={isOpen ? (activeOptionIndex === freeOptionIndex ? freeOptionDomId : optionDomId(activeOptionIndex)) : undefined}
@@ -262,6 +265,7 @@ export default function BarCombobox({
                         id={listboxId}
                         role="listbox"
                         aria-label={`Bars disponibles (${label})`}
+                        onMouseDown={(event) => event.preventDefault()}
                         className="mt-2 max-h-72 overflow-y-auto rounded-2xl border-2 border-gray-100 bg-white shadow-xl divide-y divide-gray-50"
                     >
                         {isLoading && (
@@ -296,11 +300,11 @@ export default function BarCombobox({
                                         <img
                                             src={bar.thumb_url}
                                             alt=""
-                                            width={32}
-                                            height={48}
+                                            width={48}
+                                            height={36}
                                             loading="lazy"
                                             decoding="async"
-                                            className="h-12 w-8 shrink-0 rounded object-cover"
+                                            className="h-9 w-12 shrink-0 rounded object-cover"
                                         />
                                     ) : (
                                         <span aria-hidden="true" className="shrink-0 text-xl">{bar.icon}</span>
@@ -361,11 +365,11 @@ export default function BarCombobox({
                         <img
                             src={selectedBar.thumb_url}
                             alt=""
-                            width={40}
-                            height={60}
+                            width={48}
+                            height={36}
                             loading="lazy"
                             decoding="async"
-                            className="h-[60px] w-10 shrink-0 rounded object-cover"
+                            className="h-9 w-12 shrink-0 rounded object-cover"
                         />
                     ) : (
                         <span aria-hidden="true" className="shrink-0 text-2xl">{selectedBar.icon}</span>

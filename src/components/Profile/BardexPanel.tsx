@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {memo, useCallback, useMemo, useState} from 'react';
 import type {KeyboardEvent} from 'react';
 import {AlertCircle, RefreshCw, Trophy} from 'lucide-react';
 import {useBardexCollection} from '../../hooks/useBardex';
@@ -24,6 +24,7 @@ export default function BardexPanel({userRef, isOwnProfile}: BardexPanelProps) {
     const {data, isLoading, isError, isFetching, refetch} = useBardexCollection(userRef);
     const [selectedCity, setSelectedCity] = useState<string | null>(null);
     const [selectedCard, setSelectedCard] = useState<BardexCardOut | null>(null);
+    const openCard = useCallback((card: BardexCardOut) => setSelectedCard(card), []);
 
     const cities = useMemo<BardexCityProgress[]>(() => data?.cities ?? [], [data]);
 
@@ -164,7 +165,7 @@ export default function BardexPanel({userRef, isOwnProfile}: BardexPanelProps) {
                             <BardexGridItem
                                 key={card.id}
                                 card={card}
-                                onOpen={() => setSelectedCard(card)}
+                                onOpen={openCard}
                             />
                         ))}
                     </div>
@@ -180,25 +181,25 @@ export default function BardexPanel({userRef, isOwnProfile}: BardexPanelProps) {
 
 interface BardexGridItemProps {
     card: BardexCardOut;
-    onOpen: () => void;
+    onOpen: (card: BardexCardOut) => void;
 }
 
-function BardexGridItem({card, onOpen}: BardexGridItemProps) {
+const BardexGridItem = memo(function BardexGridItem({card, onOpen}: BardexGridItemProps) {
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            onOpen();
+            onOpen(card);
         }
     };
 
     return (
         <div
-            role={card.captured ? 'button' : undefined}
+            role={card.captured ? 'button' : 'img'}
             tabIndex={card.captured ? 0 : undefined}
             aria-label={card.captured
                 ? `Voir la carte ${card.name}`
                 : `Carte non capturée numéro ${card.dex_num}`}
-            onClick={card.captured ? onOpen : undefined}
+            onClick={card.captured ? () => onOpen(card) : undefined}
             onKeyDown={card.captured ? handleKeyDown : undefined}
             className={`relative rounded-xl text-left focus:outline-none ${
                 card.captured
@@ -214,7 +215,7 @@ function BardexGridItem({card, onOpen}: BardexGridItemProps) {
             )}
         </div>
     );
-}
+});
 
 interface CityFilterButtonProps {
     active: boolean;
