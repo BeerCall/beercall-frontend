@@ -168,9 +168,16 @@ export default function BarCombobox({
                 break;
             case 'Escape':
                 event.preventDefault();
-                setIsOpen(false);
-                setQuery('');
-                onChange(null);
+                // 1er Échap : ferme la liste ouverte. Sinon : efface la sélection.
+                if (isOpen) {
+                    setIsOpen(false);
+                    setQuery('');
+                    break;
+                }
+                if (value) {
+                    onChange(null);
+                    setQuery('');
+                }
                 break;
             default:
                 break;

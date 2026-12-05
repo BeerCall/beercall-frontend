@@ -1,5 +1,5 @@
-import {memo, useMemo, useState} from 'react';
-import type {KeyboardEvent, ReactNode, RefObject} from 'react';
+import {memo, useEffect, useMemo, useRef, useState} from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
 import {AlertCircle, RefreshCw, RotateCcw, Search, Trophy, X} from 'lucide-react';
 import type {
     BardexCardOut,
@@ -30,7 +30,8 @@ interface BardexPanelProps {
     selectedId: string | null;
     onSelectCard: (card: BardexCardOut) => void;
     highlightId: string | null;
-    scrollRef: RefObject<HTMLDivElement | null>;
+    /** Remonte les ids de la liste filtrée pour la navigation Préc./Suiv. */
+    onFilteredIdsChange: (ids: string[]) => void;
 }
 
 const RARITY_ORDER: BarRarity[] = ['common', 'rare', 'epic', 'legendary'];
@@ -55,7 +56,7 @@ const percentOf = (captured: number, total: number) =>
 function matchesFilters(card: BardexCardOut, filters: BardexFilters): boolean {
     if (filters.status === 'captured' && !card.captured) return false;
     if (filters.status === 'locked' && card.captured) return false;
-    if (filters.district !== 'all' && (card.district ?? '') !== filters.district) return false;
+    if (filters.district !== 'all' && (card.district ?? '').trim() !== filters.district.trim()) return false;
     if (filters.type !== 'all' && card.type !== filters.type) return false;
     if (filters.rarity !== 'all' && card.rarity !== filters.rarity) return false;
     const query = normalizeSearch(filters.query.trim());
@@ -81,7 +82,7 @@ export default function BardexPanel({
     selectedId,
     onSelectCard,
     highlightId,
-    scrollRef,
+    onFilteredIdsChange,
 }: BardexPanelProps) {
     const [selectedCity, setSelectedCity] = useState<string | null>(null);
     const [query, setQuery] = useState('');
@@ -176,6 +177,23 @@ export default function BardexPanel({
         return {captured, locked};
     }, [baseCards, filters]);
 
+    const districtAllCount = useMemo(
+        () => baseCards.filter((card) => matchesFilters(card, {...filters, district: 'all'})).length,
+        [baseCards, filters],
+    );
+
+    const typeAllCount = useMemo(
+        () => baseCards.filter((card) => matchesFilters(card, {...filters, type: 'all'})).length,
+        [baseCards, filters],
+    );
+
+    const filteredIds = useMemo(() => filteredCards.map((card) => card.id), [filteredCards]);
+
+    // Navigation Préc./Suiv. de l'inspecteur : la liste filtrée fait foi.
+    useEffect(() => {
+        onFilteredIdsChange(filteredIds);
+    }, [filteredIds, onFilteredIdsChange]);
+
     const resetFilters = () => {
         setQuery('');
         setDistrict('all');
@@ -183,6 +201,13 @@ export default function BardexPanel({
         setRarity('all');
         setStatus('all');
         setSelectedCity(null);
+    };
+
+    // Changer de ville invalide les options quartier/type de la ville précédente.
+    const handleCityChange = (city: string | null) => {
+        setSelectedCity(city);
+        setDistrict('all');
+        setType('all');
     };
 
     const hasActiveFilters =
@@ -236,7 +261,7 @@ export default function BardexPanel({
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto hide-scrollbar">
+            <div className="min-h-0 flex-1 overflow-y-auto hide-scrollbar">
                 <div className="px-5 pt-5 sm:px-7 sm:pt-6">
                     <div className="flex items-end justify-between gap-3">
                         <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-gray-400">
@@ -287,7 +312,7 @@ export default function BardexPanel({
                         <div className="mt-3 flex gap-2 overflow-x-auto pb-1 hide-scrollbar">
                             <CityFilterButton
                                 active={selectedCity === null}
-                                onClick={() => setSelectedCity(null)}
+                                onClick={() => handleCityChange(null)}
                             >
                                 Toutes
                             </CityFilterButton>
@@ -295,7 +320,7 @@ export default function BardexPanel({
                                 <CityFilterButton
                                     key={city.city}
                                     active={selectedCity === city.city}
-                                    onClick={() => setSelectedCity(city.city)}
+                                    onClick={() => handleCityChange(city.city)}
                                 >
                                     {city.city}
                                 </CityFilterButton>
@@ -338,7 +363,7 @@ export default function BardexPanel({
                                     onChange={(event) => setDistrict(event.target.value)}
                                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
                                 >
-                                    <option value="all">Quartier · tous</option>
+                                    <option value="all">Quartier · tous ({districtAllCount})</option>
                                     {districtOptions.map((value) => (
                                         <option key={value} value={value}>
                                             {value} ({districtCounts.get(value) ?? 0})
@@ -353,7 +378,7 @@ export default function BardexPanel({
                                     onChange={(event) => setType(event.target.value)}
                                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
                                 >
-                                    <option value="all">Type · tous</option>
+                                    <option value="all">Type · tous ({typeAllCount})</option>
                                     {typeOptions.map((value) => (
                                         <option key={value} value={value}>
                                             {value} ({typeCounts.get(value) ?? 0})
@@ -475,6 +500,14 @@ const BardexGridItem = memo(function BardexGridItem({
     highlighted,
     onSelect,
 }: BardexGridItemProps) {
+    const itemRef = useRef<HTMLDivElement>(null);
+
+    // Carte d'arrivée (`?card=`) : la rendre visible sans faire défiler le profil.
+    useEffect(() => {
+        if (!highlighted) return;
+        itemRef.current?.scrollIntoView({block: 'nearest'});
+    }, [highlighted]);
+
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -484,6 +517,7 @@ const BardexGridItem = memo(function BardexGridItem({
 
     return (
         <div
+            ref={itemRef}
             role="button"
             tabIndex={0}
             aria-label={card.captured

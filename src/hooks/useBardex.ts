@@ -48,7 +48,12 @@ export function useMarkRevealed() {
     return useMutation({
         mutationFn: (captureId: number) => api.post(`/bardex/captures/${captureId}/revealed`),
         retry: 2,
-        onSuccess: () =>
-            queryClient.invalidateQueries({queryKey: ['bardex', 'pending-reveals']}),
+        onSuccess: () => {
+            // La carte vient d'être révélée : rafraîchir l'attente, la collection
+            // (compteurs/grille) et le profil (capsules créditées).
+            queryClient.invalidateQueries({queryKey: ['bardex', 'pending-reveals']});
+            queryClient.invalidateQueries({queryKey: ['bardex', 'collection']});
+            queryClient.invalidateQueries({queryKey: ['profile']});
+        },
     });
 }

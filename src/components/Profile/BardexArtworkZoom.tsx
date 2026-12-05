@@ -1,8 +1,9 @@
-import {useEffect, useRef} from 'react';
+import {useRef} from 'react';
 import {createPortal} from 'react-dom';
-import {motion} from 'framer-motion';
+import {motion, useReducedMotion} from 'framer-motion';
 import {X} from 'lucide-react';
 import type {BarRarity, BardexCardOut} from '../../types/bardex';
+import {useFocusTrap} from '../../hooks/useFocusTrap';
 
 interface BardexArtworkZoomProps {
     card: BardexCardOut;
@@ -16,9 +17,6 @@ const RARITY_BADGE: Record<BarRarity, string> = {
     legendary: 'bg-amber-100 text-amber-900',
 };
 
-const FOCUSABLE =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /**
  * Zoom plein écran de l'illustration d'une carte capturée (R1).
  * Dialogue accessible : Échap, tap sur le fond, focus piégé puis restauré.
@@ -26,57 +24,10 @@ const FOCUSABLE =
 export default function BardexArtworkZoom({card, onClose}: BardexArtworkZoomProps) {
     const panelRef = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
-    const openerRef = useRef<HTMLElement | null>(null);
+    const reduceMotion = useReducedMotion() ?? false;
     const illustration = card.artwork_url ?? card.thumb_url;
 
-    useEffect(() => {
-        openerRef.current = document.activeElement as HTMLElement | null;
-        const timer = window.setTimeout(() => closeRef.current?.focus(), 30);
-
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                onClose();
-                return;
-            }
-            if (event.key !== 'Tab') return;
-            const panel = panelRef.current;
-            if (!panel) return;
-            const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE))
-                .filter((element) => element.getClientRects().length > 0);
-            if (focusables.length === 0) {
-                event.preventDefault();
-                panel.focus();
-                return;
-            }
-            const first = focusables[0];
-            const last = focusables[focusables.length - 1];
-            const active = document.activeElement as HTMLElement | null;
-            const activeIndex = active ? focusables.indexOf(active) : -1;
-            if (activeIndex === -1) {
-                event.preventDefault();
-                (event.shiftKey ? last : first).focus();
-                return;
-            }
-            if (event.shiftKey && activeIndex === 0) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && activeIndex === focusables.length - 1) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            window.clearTimeout(timer);
-            document.removeEventListener('keydown', onKeyDown);
-            const opener = openerRef.current;
-            openerRef.current = null;
-            if (opener?.isConnected) opener.focus();
-        };
-    }, [onClose]);
+    useFocusTrap(panelRef, {onEscape: onClose, initialFocusRef: closeRef, initialFocusDelay: 30});
 
     if (!illustration) return null;
 
@@ -94,9 +45,9 @@ export default function BardexArtworkZoom({card, onClose}: BardexArtworkZoomProp
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="bardex-zoom-title"
-                initial={{opacity: 0, scale: 0.94}}
+                initial={reduceMotion ? {opacity: 0} : {opacity: 0, scale: 0.94}}
                 animate={{opacity: 1, scale: 1}}
-                transition={{duration: 0.22, ease: 'easeOut'}}
+                transition={{duration: reduceMotion ? 0 : 0.22, ease: 'easeOut'}}
                 className="relative z-[151] flex max-h-full w-full max-w-2xl flex-col items-center gap-3 outline-none"
             >
                 <div className="flex w-full items-start justify-between gap-3 text-white">

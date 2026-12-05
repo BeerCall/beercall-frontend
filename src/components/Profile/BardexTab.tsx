@@ -40,50 +40,129 @@ function pickSelectedCard(cards: BardexCardOut[], cardParam: string | null): Bar
  * Onglet Bardex complet : inspecteur 3D en haut (à la place de l'avatar),
  * panneau/filtres/grille en dessous. La carte sélectionnée est portée par
  * `?card=<bar_id>` (replace), défaut = dernière capture puis première carte (R1).
+ *
+ * `card=` est suivi à chaque navigation (pas seulement au montage) : la carte
+ * visée est mise en évidence et amenée dans la grille. Les flèches clavier et
+ * les boutons Préc./Suiv. parcourent la liste filtrée remontée par le panneau.
  */
 export default function BardexTab({userRef, isOwnProfile, tabsSelector}: BardexTabProps) {
     const {data, isLoading, isError, isFetching, refetch} = useBardexCollection(userRef);
     const [searchParams, setSearchParams] = useSearchParams();
-    const scrollRef = useRef<HTMLDivElement>(null);
 
     const cardParam = searchParams.get('card');
-    const [initialCardParam] = useState(() => searchParams.get('card'));
-    const [showArrivalGlow, setShowArrivalGlow] = useState(() => Boolean(initialCardParam));
+    const [arrivalCardId, setArrivalCardId] = useState<string | null>(() => cardParam);
+    const [filteredIds, setFilteredIds] = useState<string[]>([]);
+    const previousCardParam = useRef<string | null>(cardParam);
+    // Sélection interne : ne doit pas déclencher la mise en évidence d'arrivée.
+    const internalSelection = useRef<string | null>(null);
 
     const cards = useMemo(() => data?.cards ?? [], [data]);
     const selected = useMemo(() => pickSelectedCard(cards, cardParam), [cards, cardParam]);
     const selectedId = selected?.id ?? null;
-    const highlightId = showArrivalGlow && selectedId === initialCardParam ? selectedId : null;
+    const highlightId = arrivalCardId && selectedId === arrivalCardId ? selectedId : null;
 
-    // Synchronise la sélection dans l'URL (replace, jamais d'entrée d'historique).
+    // Handler stable : `setSearchParams` fonctionnel évite de dépendre de l'objet
+    // de recherche, donc le memo des 254 vignettes reste effectif.
+    const setCardParam = useCallback(
+        (cardId: string) => {
+            setSearchParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.set('card', cardId);
+                return next;
+            }, {replace: true});
+        },
+        [setSearchParams],
+    );
+
+    // URL → sélection : suit `card=` à chaque navigation externe (lien, retour).
+    // La mise à jour d'état est différée (microtâche) pour ne pas déclencher de
+    // rendu en cascade depuis le corps de l'effet.
+    useEffect(() => {
+        if (cardParam === previousCardParam.current) return;
+        previousCardParam.current = cardParam;
+        if (!cardParam) {
+            queueMicrotask(() => setArrivalCardId(null));
+            return;
+        }
+        if (internalSelection.current === cardParam) {
+            internalSelection.current = null;
+            return;
+        }
+        queueMicrotask(() => setArrivalCardId(cardParam));
+    }, [cardParam]);
+
+    // Sélection par défaut (dernière capture) → URL, sans entrée d'historique.
     useEffect(() => {
         if (!selected || cardParam === selected.id) return;
-        const next = new URLSearchParams(searchParams);
-        next.set('card', selected.id);
-        setSearchParams(next, {replace: true});
-    }, [selected, cardParam, searchParams, setSearchParams]);
+        internalSelection.current = selected.id;
+        setCardParam(selected.id);
+    }, [selected, cardParam, setCardParam]);
 
-    // Arrivée avec `?card=` (transition depuis l'animation) : mise en évidence
-    // temporaire de la vignette dans la grille, une fois la carte résolue.
+    // Mise en évidence temporaire de la carte d'arrivée, une fois résolue.
     useEffect(() => {
-        if (!showArrivalGlow || !selectedId || selectedId !== initialCardParam) return;
-        const timer = window.setTimeout(() => setShowArrivalGlow(false), 2800);
+        if (!arrivalCardId || !selectedId || selectedId !== arrivalCardId) return;
+        const timer = window.setTimeout(() => setArrivalCardId(null), 2800);
         return () => window.clearTimeout(timer);
-    }, [showArrivalGlow, selectedId, initialCardParam]);
+    }, [arrivalCardId, selectedId]);
 
     const handleSelectCard = useCallback(
         (card: BardexCardOut) => {
-            const next = new URLSearchParams(searchParams);
-            next.set('card', card.id);
-            setSearchParams(next, {replace: true});
-            setShowArrivalGlow(false);
-            scrollRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+            internalSelection.current = card.id;
+            setCardParam(card.id);
+            setArrivalCardId(null);
         },
-        [searchParams, setSearchParams],
+        [setCardParam],
     );
 
+    const cardById = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
+    const selectedIndex = selectedId ? filteredIds.indexOf(selectedId) : -1;
+    const previousCard = selectedIndex > 0 ? cardById.get(filteredIds[selectedIndex - 1]) ?? null : null;
+    const nextCard =
+        selectedIndex >= 0 && selectedIndex < filteredIds.length - 1
+            ? cardById.get(filteredIds[selectedIndex + 1]) ?? null
+            : null;
+
+    const goToPrevious = useCallback(() => {
+        if (previousCard) handleSelectCard(previousCard);
+    }, [previousCard, handleSelectCard]);
+
+    const goToNext = useCallback(() => {
+        if (nextCard) handleSelectCard(nextCard);
+    }, [nextCard, handleSelectCard]);
+
+    // Flèches clavier dans la liste filtrée, hors champs de saisie et dialogues.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.defaultPrevented) return;
+            const target = event.target as HTMLElement | null;
+            if (
+                target &&
+                (target.tagName === 'INPUT' ||
+                    target.tagName === 'SELECT' ||
+                    target.tagName === 'TEXTAREA' ||
+                    target.isContentEditable)
+            ) {
+                return;
+            }
+            if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+            if (event.key === 'ArrowLeft' && previousCard) {
+                event.preventDefault();
+                goToPrevious();
+            } else if (event.key === 'ArrowRight' && nextCard) {
+                event.preventDefault();
+                goToNext();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [goToPrevious, goToNext, previousCard, nextCard]);
+
     return (
-        <div className="flex h-full flex-1 flex-col overflow-hidden">
+        <div
+            role="region"
+            aria-label={isOwnProfile ? 'Mon Bardex' : 'Son Bardex'}
+            className="flex h-full flex-1 flex-col overflow-hidden"
+        >
             <div className="h-[50vh] w-full pt-[calc(112px+env(safe-area-inset-top))] pb-14 relative shrink-0">
                 {tabsSelector}
                 <BardexInspector
@@ -91,6 +170,10 @@ export default function BardexTab({userRef, isOwnProfile, tabsSelector}: BardexT
                     isLoading={isLoading}
                     isError={isError}
                     isOwnProfile={isOwnProfile}
+                    hasPrevious={Boolean(previousCard)}
+                    hasNext={Boolean(nextCard)}
+                    onPrevious={goToPrevious}
+                    onNext={goToNext}
                 />
             </div>
 
@@ -105,7 +188,7 @@ export default function BardexTab({userRef, isOwnProfile, tabsSelector}: BardexT
                     selectedId={selectedId}
                     onSelectCard={handleSelectCard}
                     highlightId={highlightId}
-                    scrollRef={scrollRef}
+                    onFilteredIdsChange={setFilteredIds}
                 />
             </div>
         </div>

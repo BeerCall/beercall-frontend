@@ -11,6 +11,7 @@ import {motion as Motion} from 'framer-motion';
 import BardexCard from './BardexCard';
 import type {BarRarity, BardexRevealOut} from '../../types/bardex';
 import {isSfxEnabled, playSfx, toggleSfx, unlockAudio} from '../../lib/bardexSfx';
+import {useFocusTrap} from '../../hooks/useFocusTrap';
 
 interface BardexUnlockOverlayProps {
     reveal: BardexRevealOut;
@@ -155,7 +156,6 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
     const holoRef = useRef<HTMLDivElement>(null);
     const prismRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const openerRef = useRef<HTMLElement | null>(null);
     const timersRef = useRef<number[]>([]);
     const particlesRef = useRef<Particle[]>([]);
     const rafRef = useRef<number | null>(null);
@@ -279,17 +279,8 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
         };
     }, [phase, prefersReducedMotion, startBurst, runParticles, stopParticles]);
 
-    // Focus au montage, restauré au démontage.
-    useEffect(() => {
-        openerRef.current = document.activeElement as HTMLElement | null;
-        const timer = window.setTimeout(() => sealRef.current?.focus(), 50);
-        return () => {
-            window.clearTimeout(timer);
-            const opener = openerRef.current;
-            openerRef.current = null;
-            if (opener?.isConnected) opener.focus();
-        };
-    }, []);
+    // Focus initial, restauration, Échap et boucle de tabulation : piège partagé.
+    useFocusTrap(panelRef, {onEscape: onClose, initialFocusRef: sealRef, initialFocusDelay: 50});
 
     // Focus sur l'action principale dès que la carte est révélée.
     useEffect(() => {
@@ -298,46 +289,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
         return () => window.clearTimeout(timer);
     }, [phase]);
 
-    // Échap + piège à focus (même modèle que les modales existantes).
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                onClose();
-                return;
-            }
-            if (event.key !== 'Tab') return;
-            const panel = panelRef.current;
-            if (!panel) return;
-            const focusables = Array.from(panel.querySelectorAll<HTMLElement>(
-                'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-            )).filter((element) => element.getClientRects().length > 0);
-            if (focusables.length === 0) {
-                event.preventDefault();
-                panel.focus();
-                return;
-            }
-            const first = focusables[0];
-            const last = focusables[focusables.length - 1];
-            const active = document.activeElement as HTMLElement | null;
-            const activeIndex = active ? focusables.indexOf(active) : -1;
-            if (activeIndex === -1) {
-                event.preventDefault();
-                (event.shiftKey ? last : first).focus();
-                return;
-            }
-            if (event.shiftKey && activeIndex === 0) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && activeIndex === focusables.length - 1) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-    }, [onClose]);
+    // Échap + piège à focus : assurés par `useFocusTrap`.
 
     const handleOpen = useCallback(() => {
         if (openedRef.current || phase !== 'sealed') return;
@@ -533,7 +485,13 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
 
                             <Motion.div
                                 initial={false}
-                                animate={leaving ? {y: -240, scale: 0.14, opacity: 0} : {y: 0, scale: 1, opacity: 1}}
+                                animate={
+                                    leaving
+                                        ? motion
+                                            ? {y: -240, scale: 0.14, opacity: 0}
+                                            : {opacity: 0}
+                                        : {y: 0, scale: 1, opacity: 1}
+                                }
                                 transition={leaving ? {duration: motion ? 0.42 : 0.16, ease: [0.4, 0, 1, 1]} : {duration: 0}}
                                 className={`flex flex-1 flex-col items-center justify-center py-2 perspective-[1100px] ${leaving ? 'pointer-events-none' : ''}`}
                             >
