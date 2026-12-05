@@ -1,10 +1,10 @@
-import {useEffect, useId, useMemo, useRef, useState, type KeyboardEvent} from 'react';
-import {AlertTriangle, Check, MapPin, Search} from 'lucide-react';
+import {useId, useMemo, useState, type KeyboardEvent} from 'react';
+import {AlertTriangle, Check, MapPin, Search, X} from 'lucide-react';
 import {useBars} from '../../hooks/useBardex';
 import {BARDEX_CAPTURE_RADIUS_METERS, distanceMeters, normalizeSearch} from '../../lib/bardex';
-import type {BarOut, BarRarity, BarSelection} from '../../types/bardex';
+import type {BarOut, BarRarity} from '../../types/bardex';
 
-/** Maximum d'options de bar affichées (T10) ; l'option « Autre lieu » occupe la dernière place. */
+/** Maximum d'options de bar affichées (T10). */
 const MAX_OPTIONS = 50;
 
 const RARITY_BADGE: Record<BarRarity, string> = {
@@ -15,17 +15,13 @@ const RARITY_BADGE: Record<BarRarity, string> = {
 };
 
 interface BarComboboxProps {
-    /** Sélection contrôlée : un bar Bardex, un lieu libre, ou rien. */
-    value: BarSelection | null;
-    onChange: (value: BarSelection | null) => void;
+    /** Bar sélectionné, ou rien (le lieu est facultatif, R3). */
+    value: BarOut | null;
+    onChange: (value: BarOut | null) => void;
     /** Position de référence pour le tri et le badge « à portée » (GPS live ou point carte). */
     origin: {lat: number; lng: number} | null;
-    /** Placeholder du champ texte libre : repris tel quel des modales existantes. */
-    freeTextPlaceholder: string;
-    /** Libellé du champ de recherche. */
+    /** Libellé du champ. */
     label?: string;
-    /** Libellé du champ texte libre. */
-    freeTextLabel?: string;
     /** Ville du catalogue ; omis pour toutes les villes. */
     city?: string;
     /** Avertit quand le bar sélectionné est hors de la zone de capture (> 500 m). */
@@ -42,27 +38,21 @@ function formatDistance(distance: number): string {
 }
 
 /**
- * Combobox WAI-ARIA de bars Bardex (D1, §5 F2).
+ * Combobox WAI-ARIA de bars Bardex (D1, §5 F2, R3).
  *
  * Recherche `normalizeSearch` sur le nom puis le quartier/l'adresse, tri par
  * distance depuis `origin` (alphabétique sinon), 50 options rendues maximum.
- * L'option fixe « Autre lieu (sans carte Bardex) » bascule vers un champ texte
- * libre qui conserve exactement le placeholder historique des modales.
+ * Le lieu est facultatif : bouton ✕ et Échap effacent la sélection.
  */
 export default function BarCombobox({
     value,
     onChange,
     origin,
-    freeTextPlaceholder,
-    label = 'Bar ou lieu',
-    freeTextLabel = 'Nom libre du lieu',
+    label = 'Lieu (facultatif)',
     city,
     warnOutOfRange = false,
 }: BarComboboxProps) {
     const baseId = useId();
-    const searchInputRef = useRef<HTMLInputElement>(null);
-    const freeInputRef = useRef<HTMLInputElement>(null);
-    const focusFreeAfterSelect = useRef(false);
 
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -99,50 +89,36 @@ export default function BarCombobox({
 
         return {
             results: filtered,
-            visibleResults: filtered.slice(0, MAX_OPTIONS - 1),
+            visibleResults: filtered.slice(0, MAX_OPTIONS),
         };
     }, [bars, origin, query]);
 
-    const freeOptionIndex = visibleResults.length;
-    const totalOptions = visibleResults.length + 1;
-    const activeOptionIndex = Math.min(Math.max(activeIndex, 0), totalOptions - 1);
+    const activeOptionIndex = Math.min(Math.max(activeIndex, 0), Math.max(visibleResults.length - 1, 0));
 
-    const selectedBar = value?.kind === 'bar' ? value.bar : null;
     const selectedDistance =
-        selectedBar && origin
-            ? distanceMeters(origin.lat, origin.lng, selectedBar.latitude, selectedBar.longitude)
+        value && origin
+            ? distanceMeters(origin.lat, origin.lng, value.latitude, value.longitude)
             : null;
-
-    // Focus le champ libre une fois monté, après avoir choisi « Autre lieu ».
-    useEffect(() => {
-        if (focusFreeAfterSelect.current && value?.kind !== 'bar') {
-            focusFreeAfterSelect.current = false;
-            freeInputRef.current?.focus();
-        }
-    }, [value]);
 
     const listboxId = `${baseId}-listbox`;
     const optionDomId = (index: number) => `${baseId}-option-${index}`;
-    const freeOptionDomId = `${baseId}-option-free`;
 
     const openList = () => {
         setIsOpen(true);
-        setQuery(selectedBar?.name ?? '');
+        setQuery(value?.name ?? '');
         setActiveIndex(0);
     };
 
     const selectBar = (bar: BarOut) => {
-        onChange({kind: 'bar', bar});
+        onChange(bar);
         setQuery('');
         setIsOpen(false);
     };
 
-    const selectFree = () => {
-        const currentName = value?.kind === 'free' ? value.name : '';
-        onChange({kind: 'free', name: currentName});
+    const clearSelection = () => {
+        onChange(null);
         setQuery('');
         setIsOpen(false);
-        focusFreeAfterSelect.current = true;
     };
 
     const handleSearchChange = (text: string) => {
@@ -150,7 +126,7 @@ export default function BarCombobox({
         setIsOpen(true);
         setActiveIndex(0);
         // Toute saisie entame une nouvelle recherche : l'ancien bar ne doit plus être soumis.
-        if (value?.kind === 'bar') onChange(null);
+        if (value) onChange(null);
     };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -160,14 +136,14 @@ export default function BarCombobox({
                 if (!isOpen) {
                     openList();
                 } else {
-                    setActiveIndex(Math.min(activeOptionIndex + 1, totalOptions - 1));
+                    setActiveIndex(Math.min(activeOptionIndex + 1, visibleResults.length - 1));
                 }
                 break;
             case 'ArrowUp':
                 event.preventDefault();
                 if (!isOpen) {
                     setIsOpen(true);
-                    setActiveIndex(totalOptions - 1);
+                    setActiveIndex(visibleResults.length - 1);
                 } else {
                     setActiveIndex(Math.max(activeOptionIndex - 1, 0));
                 }
@@ -180,26 +156,21 @@ export default function BarCombobox({
             case 'End':
                 if (!isOpen) return;
                 event.preventDefault();
-                setActiveIndex(totalOptions - 1);
+                setActiveIndex(visibleResults.length - 1);
                 break;
             case 'Enter':
                 if (!isOpen) return;
                 event.preventDefault();
-                if (activeOptionIndex === freeOptionIndex) {
-                    selectFree();
-                } else {
+                {
                     const option = visibleResults[activeOptionIndex];
                     if (option) selectBar(option.bar);
                 }
                 break;
             case 'Escape':
                 event.preventDefault();
-                if (isOpen) {
-                    setIsOpen(false);
-                    setQuery('');
-                } else {
-                    onChange(null);
-                }
+                setIsOpen(false);
+                setQuery('');
+                onChange(null);
                 break;
             default:
                 break;
@@ -212,7 +183,7 @@ export default function BarCombobox({
             ? 'Catalogue des bars indisponible.'
             : `${results.length} bar${results.length === 1 ? '' : 's'} trouvé${results.length === 1 ? '' : 's'}`;
 
-    const searchDisplayValue = isOpen ? query : selectedBar?.name ?? '';
+    const searchDisplayValue = isOpen ? query : value?.name ?? '';
 
     return (
         <div className="space-y-3">
@@ -220,7 +191,7 @@ export default function BarCombobox({
                 htmlFor={`${baseId}-search`}
                 className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1"
             >
-                <MapPin size={12}/> {label} <span className="text-red-500">*</span>
+                <MapPin size={12}/> {label}
             </label>
 
             <div className="relative">
@@ -231,7 +202,6 @@ export default function BarCombobox({
                         className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
                     />
                     <input
-                        ref={searchInputRef}
                         id={`${baseId}-search`}
                         type="text"
                         role="combobox"
@@ -239,7 +209,7 @@ export default function BarCombobox({
                         aria-controls={isOpen ? listboxId : undefined}
                         aria-autocomplete="list"
                         aria-haspopup="listbox"
-                        aria-activedescendant={isOpen ? (activeOptionIndex === freeOptionIndex ? freeOptionDomId : optionDomId(activeOptionIndex)) : undefined}
+                        aria-activedescendant={isOpen && visibleResults.length > 0 ? optionDomId(activeOptionIndex) : undefined}
                         placeholder="Rechercher un bar…"
                         value={searchDisplayValue}
                         onChange={(event) => handleSearchChange(event.target.value)}
@@ -252,8 +222,19 @@ export default function BarCombobox({
                             setQuery('');
                         }}
                         onKeyDown={handleKeyDown}
-                        className="w-full min-h-[44px] pl-11 pr-4 py-3 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-base transition-all"
+                        className={`w-full min-h-[44px] pl-11 ${value ? 'pr-12' : 'pr-4'} py-3 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-base transition-all`}
                     />
+                    {value && (
+                        <button
+                            type="button"
+                            aria-label="Effacer le lieu"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={clearSelection}
+                            className="absolute right-1 top-1/2 -translate-y-1/2 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-gray-400 hover:bg-gray-200 hover:text-gray-600 transition-colors"
+                        >
+                            <X size={18} aria-hidden="true"/>
+                        </button>
+                    )}
                 </div>
 
                 <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
@@ -340,30 +321,15 @@ export default function BarCombobox({
                                 </li>
                             );
                         })}
-
-                        <li
-                            id={freeOptionDomId}
-                            role="option"
-                            aria-selected={activeOptionIndex === freeOptionIndex}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={selectFree}
-                            className={`flex min-h-[44px] cursor-pointer items-center gap-3 px-3 py-2 text-left transition-colors ${activeOptionIndex === freeOptionIndex ? 'bg-amber-50' : 'hover:bg-gray-50'}`}
-                        >
-                            <span aria-hidden="true" className="shrink-0 text-xl">✍️</span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block font-black text-sm text-slate-800">Autre lieu (sans carte Bardex)</span>
-                                <span className="mt-0.5 block text-xs text-gray-500">Saisir un nom libre</span>
-                            </span>
-                        </li>
                     </ul>
                 )}
             </div>
 
-            {selectedBar && (
+            {value && (
                 <div className="flex items-start gap-3 rounded-2xl bg-gray-50 p-3">
-                    {selectedBar.thumb_url ? (
+                    {value.thumb_url ? (
                         <img
-                            src={selectedBar.thumb_url}
+                            src={value.thumb_url}
                             alt=""
                             width={48}
                             height={36}
@@ -372,18 +338,18 @@ export default function BarCombobox({
                             className="h-9 w-12 shrink-0 rounded object-cover"
                         />
                     ) : (
-                        <span aria-hidden="true" className="shrink-0 text-2xl">{selectedBar.icon}</span>
+                        <span aria-hidden="true" className="shrink-0 text-2xl">{value.icon}</span>
                     )}
                     <div className="min-w-0 flex-1">
-                        <p className="truncate font-black text-sm text-slate-800">{selectedBar.name}</p>
+                        <p className="truncate font-black text-sm text-slate-800">{value.name}</p>
                         <p className="mt-0.5 truncate text-xs text-gray-500">
-                            {[selectedBar.address, selectedBar.district].filter(Boolean).join(' · ') || selectedBar.city}
+                            {[value.address, value.district].filter(Boolean).join(' · ') || value.city}
                         </p>
                         <p className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${RARITY_BADGE[selectedBar.rarity]}`}>
-                                {selectedBar.rarity_label}
+                            <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${RARITY_BADGE[value.rarity]}`}>
+                                {value.rarity_label}
                             </span>
-                            {selectedBar.captured && (
+                            {value.captured && (
                                 <span className="inline-flex items-center gap-0.5 rounded bg-emerald-100 px-1 py-0.5 text-[9px] font-black uppercase text-emerald-800">
                                     <Check size={9} aria-hidden="true"/> Capturé
                                 </span>
@@ -398,7 +364,7 @@ export default function BarCombobox({
                 </div>
             )}
 
-            {warnOutOfRange && selectedBar && selectedDistance !== null && selectedDistance > BARDEX_CAPTURE_RADIUS_METERS && (
+            {warnOutOfRange && value && selectedDistance !== null && selectedDistance > BARDEX_CAPTURE_RADIUS_METERS && (
                 <p role="status" className="flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
                     <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0"/>
                     <span>
@@ -406,26 +372,6 @@ export default function BarCombobox({
                         {BARDEX_CAPTURE_RADIUS_METERS} m.
                     </span>
                 </p>
-            )}
-
-            {value?.kind !== 'bar' && (
-                <div className="space-y-2">
-                    <label
-                        htmlFor={`${baseId}-free`}
-                        className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1"
-                    >
-                        <MapPin size={12}/> {freeTextLabel}
-                    </label>
-                    <input
-                        ref={freeInputRef}
-                        id={`${baseId}-free`}
-                        type="text"
-                        placeholder={freeTextPlaceholder}
-                        value={value?.kind === 'free' ? value.name : ''}
-                        onChange={(event) => onChange({kind: 'free', name: event.target.value})}
-                        className="w-full min-h-[44px] p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all"
-                    />
-                </div>
             )}
         </div>
     );

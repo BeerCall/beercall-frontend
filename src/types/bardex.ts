@@ -63,8 +63,3 @@ export interface BardexRevealOut {
     reward_pills_awarded: number;
     bar: BarOut;
 }
-
-/** Sélection d'un bar Bardex, ou lieu libre sans carte (D1). */
-export type BarSelection =
-    | {kind: 'bar'; bar: BarOut}
-    | {kind: 'free'; name: string};

@@ -1,6 +1,6 @@
-import {useState, useEffect, useRef} from 'react';
+import {useState, useEffect, useId, useRef} from 'react';
 import type {AxiosResponse} from 'axios';
-import {X, Send, MapPin} from 'lucide-react';
+import {X, Send, Beer} from 'lucide-react';
 import {motion, AnimatePresence} from 'framer-motion';
 import {useQueryClient} from '@tanstack/react-query';
 import {api} from '../../lib/api';
@@ -11,7 +11,7 @@ import {useBars} from '../../hooks/useBardex';
 import {processBeerCallImage, ImagePreparationError} from '../../lib/processBeerCallImage';
 import {useLocationStore} from '../../store/useLocationStore';
 import BarCombobox from '../Bardex/BarCombobox';
-import type {BarSelection} from '../../types/bardex';
+import type {BarOut} from '../../types/bardex';
 
 type SubmissionPhase = 'idle' | 'preparing' | 'uploading';
 
@@ -25,14 +25,9 @@ interface CreateBeerCallModalProps {
 
 export default function CreateBeerCallModal({squadId, photoFile, location, scheduledApero, onClose}: CreateBeerCallModalProps) {
     const queryClient = useQueryClient();
-    const [selection, setSelection] = useState<BarSelection | null>(null);
-    const locationName = scheduledApero
-        ? scheduledApero.location_name
-        : selection?.kind === 'bar'
-            ? selection.bar.name
-            : selection?.kind === 'free'
-                ? selection.name
-                : '';
+    const aperoNameId = useId();
+    const [selectedBar, setSelectedBar] = useState<BarOut | null>(null);
+    const [aperoName, setAperoName] = useState(scheduledApero?.location_name ?? '');
     const {data: bardexBars} = useBars();
     const scheduledBar = scheduledApero?.bar_id
         ? bardexBars?.find((bar) => bar.id === scheduledApero.bar_id) ?? null
@@ -149,7 +144,7 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
     };
 
     const handleSubmit = async () => {
-        if (isSubmittingRef.current || Boolean(jobId && !isTerminal) || !photoFile || !location || !locationName.trim()) return;
+        if (isSubmittingRef.current || Boolean(jobId && !isTerminal) || !photoFile || !location || !aperoName.trim()) return;
         const startFix = readLiveFix();
         if (!startFix) {
             toast.error("GPS actuel nécessaire", "Une position GPS actuelle est nécessaire pour lancer l'appel.");
@@ -181,11 +176,10 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
             formData.append('file', fixedPhoto);
             formData.append('latitude', postFix.lat.toString());
             formData.append('longitude', postFix.lng.toString());
-            if (!scheduledApero && selection?.kind === 'bar') {
-                // Le serveur impose alors lat/lng et location_name depuis le bar.
-                formData.append('bar_id', selection.bar.id);
-            } else {
-                formData.append('location_name', locationName.trim());
+            formData.append('location_name', aperoName.trim());
+            if (!scheduledApero && selectedBar) {
+                // Lieu facultatif : le bar accompagne le nom de l'apéro, le serveur vérifie la distance.
+                formData.append('bar_id', selectedBar.id);
             }
 
             let res: AxiosResponse<{job_id?: string}>;
@@ -223,17 +217,17 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
             } else {
                 const axiosError = err as { response?: { status?: number; data?: { detail?: string } } };
                 const detail = axiosError.response?.data?.detail;
-                const outOfRangeWithBar = axiosError.response?.status === 400 && selection?.kind === 'bar'
+                const outOfRangeWithBar = axiosError.response?.status === 400 && selectedBar !== null
                     && /approche-toi/.test(detail ?? '');
                 const errorMessage = outOfRangeWithBar
-                    ? `${(detail ?? "Ce bar est hors de ta zone").replace(/\s*[.!?]?\s*$/, '')} ou choisis « Autre lieu ».`
+                    ? `${(detail ?? "Ce bar est hors de ta zone").replace(/\s*[.!?]?\s*$/, '')} ou retire le lieu.`
                     : detail || "Erreur serveur inattendue";
                 toast.error("Erreur 🚨", errorMessage);
             }
         }
     };
 
-    const isFormValid = location !== null && locationName.trim().length > 0 && hasLiveFix;
+    const isFormValid = location !== null && aperoName.trim().length > 0 && hasLiveFix;
 
     const getButtonLabel = () => {
         if (jobId && !isTerminal) {
@@ -289,8 +283,9 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                             {scheduledApero ? (
                                 <div className="space-y-3">
                                     <label
+                                        htmlFor={aperoNameId}
                                         className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1">
-                                        <MapPin size={12}/> Nom du bar / lieu <span className="text-red-500">*</span>
+                                        <Beer size={12}/> Nom de l'apéro <span className="text-red-500">*</span>
                                     </label>
                                     {scheduledBar && (
                                         <div className="flex items-start gap-3 rounded-2xl bg-gray-50 p-4">
@@ -325,21 +320,39 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                                         </div>
                                     )}
                                     <input
+                                        id={aperoNameId}
                                         type="text" placeholder="Ex: Bar Le Central..."
-                                        value={locationName} readOnly disabled
+                                        value={scheduledApero.location_name} readOnly disabled
                                         className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all disabled:opacity-70 disabled:cursor-not-allowed"
                                     />
                                 </div>
                             ) : (
-                                <BarCombobox
-                                    value={selection}
-                                    onChange={setSelection}
-                                    origin={liveLocation}
-                                    freeTextPlaceholder="Ex: Bar Le Central..."
-                                    label="Nom du bar / lieu"
-                                    freeTextLabel="Nom libre du bar / lieu"
-                                    warnOutOfRange
-                                />
+                                <div className="space-y-6">
+                                    <BarCombobox
+                                        value={selectedBar}
+                                        onChange={setSelectedBar}
+                                        origin={liveLocation}
+                                        label="Lieu (facultatif)"
+                                        warnOutOfRange
+                                    />
+                                    <div className="space-y-2">
+                                        <label
+                                            htmlFor={aperoNameId}
+                                            className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1">
+                                            <Beer size={12}/> Nom de l'apéro <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            id={aperoNameId}
+                                            type="text"
+                                            required
+                                            maxLength={80}
+                                            placeholder="Ex: Bar Le Central..."
+                                            value={aperoName}
+                                            onChange={(event) => setAperoName(event.target.value)}
+                                            className="w-full min-h-[44px] p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all"
+                                        />
+                                    </div>
+                                </div>
                             )}
                         </div>
 

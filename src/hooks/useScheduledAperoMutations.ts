@@ -1,9 +1,13 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {api} from '../lib/api';
 
-/** Bar Bardex (le serveur ignore lat/lng/location_name) ou lieu libre. */
+/**
+ * `location_name` porte le nom de l'apéro (toujours requis) ; le lieu est
+ * facultatif. Avec un bar Bardex, le serveur impose lat/lng ; sinon le point
+ * choisi sur la carte est envoyé.
+ */
 export type ScheduleAperoPayload =
-    | {bar_id: string; scheduled_for: string}
+    | {location_name: string; bar_id: string; scheduled_for: string}
     | {location_name: string; latitude: number; longitude: number; scheduled_for: string};
 
 export function useScheduledAperoMutations(squadId: string) {
