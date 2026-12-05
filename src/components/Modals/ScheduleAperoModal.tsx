@@ -1,4 +1,4 @@
-import {useId, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent} from 'react';
 import {motion, AnimatePresence} from 'framer-motion';
 import {X, Clock, CalendarClock, Info, Beer} from 'lucide-react';
 import {isAxiosError} from 'axios';
@@ -8,12 +8,74 @@ import type {BarOut} from '../../types/bardex';
 
 import {toast} from '../../store/useToastStore';
 
+/**
+ * Centre le champ qui reçoit le focus dans la zone défilante. Sur iPhone, le
+ * pied fixe « Programmer » masquait sinon le champ « Nom de l'apéro ».
+ * La combobox gère elle-même le défilement de sa liste.
+ */
+function scrollFocusedFieldIntoView(event: FocusEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.getAttribute('role') === 'combobox') return;
+    requestAnimationFrame(() => {
+        target.scrollIntoView({block: 'center', inline: 'nearest'});
+    });
+}
+
 export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinates}: {isOpen: boolean; onClose: () => void; squadId: string; coordinates: {lat: number; lng: number} | null}) {
     const aperoNameId = useId();
     const [selectedBar, setSelectedBar] = useState<BarOut | null>(null);
     const [aperoName, setAperoName] = useState('');
     const [scheduledFor, setScheduledFor] = useState('');
     const {scheduleApero} = useScheduledAperoMutations(squadId);
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    const footerRef = useRef<HTMLDivElement | null>(null);
+    const [footerSpace, setFooterSpace] = useState(0);
+    const [keyboardInset, setKeyboardInset] = useState(0);
+    const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+
+    // Réserve sous le contenu la place exacte du pied fixe (+ safe-area via le
+    // padding calculé) pour que les derniers champs restent atteignables.
+    useLayoutEffect(() => {
+        const footer = footerRef.current;
+        if (!footer) return;
+        const update = () => setFooterSpace(footer.offsetHeight);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(footer);
+        return () => observer.disconnect();
+    }, []);
+
+    // Clavier iOS : remonte la feuille au-dessus du clavier (visualViewport)
+    // et recentre le champ actif quand la zone visible change.
+    useEffect(() => {
+        const viewport = window.visualViewport;
+        if (!viewport) return;
+        const syncMetrics = () => {
+            setViewportHeight(viewport.height);
+            setKeyboardInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
+        };
+        const handleResize = () => {
+            syncMetrics();
+            const active = document.activeElement;
+            if (
+                active instanceof HTMLElement &&
+                active.getAttribute('role') !== 'combobox' &&
+                panelRef.current?.contains(active)
+            ) {
+                requestAnimationFrame(() => {
+                    active.scrollIntoView({block: 'center', inline: 'nearest'});
+                });
+            }
+        };
+        syncMetrics();
+        viewport.addEventListener('resize', handleResize);
+        viewport.addEventListener('scroll', syncMetrics);
+        return () => {
+            viewport.removeEventListener('resize', handleResize);
+            viewport.removeEventListener('scroll', syncMetrics);
+        };
+    }, []);
 
     const submit = () => {
         const date = new Date(scheduledFor);
@@ -51,9 +113,16 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                         onClick={onClose}
                     />
                     <motion.div
+                        ref={panelRef}
                         initial={{y: "100%"}} animate={{y: 0}} exit={{y: "100%"}}
                         transition={{type: "spring", damping: 25, stiffness: 200}}
                         className="fixed bottom-0 left-0 right-0 bg-white rounded-t-[3rem] p-8 z-[121] shadow-2xl flex flex-col max-h-[90vh]"
+                        style={{
+                            bottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+                            maxHeight: viewportHeight !== null
+                                ? `min(90vh, ${Math.max(240, Math.round(viewportHeight - 12))}px)`
+                                : undefined,
+                        }}
                     >
                         <div className="flex justify-between items-center mb-6">
                             <h2 className="text-2xl font-black text-gray-900 uppercase italic tracking-tighter">
@@ -64,7 +133,11 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                             </button>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto space-y-6 pb-24">
+                        <div
+                            className="flex-1 overflow-y-auto space-y-6"
+                            onFocus={scrollFocusedFieldIntoView}
+                            style={{paddingBottom: `calc(${footerSpace}px + env(safe-area-inset-bottom))`}}
+                        >
                             {/* INFOS DU LIEU */}
                             <div className="space-y-6">
                                 <BarCombobox
@@ -86,7 +159,7 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                                         type="text"
                                         required
                                         maxLength={80}
-                                        placeholder="Ex: Bar Le Central, Parc..."
+                                        placeholder="Ex : Afterwork du vendredi"
                                         value={aperoName}
                                         onChange={(event) => setAperoName(event.target.value)}
                                         className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all"
@@ -119,7 +192,11 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                             </div>
                         </div>
 
-                        <div className="absolute bottom-8 left-8 right-8">
+                        <div
+                            ref={footerRef}
+                            className="absolute left-8 right-8"
+                            style={{bottom: 'calc(2rem + env(safe-area-inset-bottom))'}}
+                        >
                             <button 
                                 onClick={submit}
                                 disabled={scheduleApero.isPending || !isFormValid}

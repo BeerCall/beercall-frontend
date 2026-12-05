@@ -1,4 +1,4 @@
-import {useId, useMemo, useState, type KeyboardEvent} from 'react';
+import {useEffect, useId, useMemo, useRef, useState, type KeyboardEvent} from 'react';
 import {AlertTriangle, Check, MapPin, Search, X} from 'lucide-react';
 import {useBars} from '../../hooks/useBardex';
 import {BARDEX_CAPTURE_RADIUS_METERS, distanceMeters, normalizeSearch} from '../../lib/bardex';
@@ -57,6 +57,7 @@ export default function BarCombobox({
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
+    const listboxRef = useRef<HTMLUListElement | null>(null);
 
     const {data: bars = [], isLoading, isError} = useBars(city);
 
@@ -192,6 +193,42 @@ export default function BarCombobox({
 
     const searchDisplayValue = isOpen ? query : value?.name ?? '';
 
+    // Sur iPhone, une liste ouverte près du bas de la modale peut passer sous le
+    // pied fixe. Elle est dans le flux : `nearest` la fait défiler au-dessus.
+    useEffect(() => {
+        if (!isOpen) return;
+        const keepListVisible = () => {
+            const listbox = listboxRef.current;
+            if (listbox) listbox.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        };
+        const frame = requestAnimationFrame(keepListVisible);
+        // Le clavier iOS redimensionne la zone visible : on maintient la liste
+        // au-dessus du pied fixe une fois la feuille remontée.
+        const viewport = window.visualViewport;
+        const handleResize = () => {
+            requestAnimationFrame(keepListVisible);
+        };
+        viewport?.addEventListener('resize', handleResize);
+        return () => {
+            cancelAnimationFrame(frame);
+            viewport?.removeEventListener('resize', handleResize);
+        };
+    }, [isOpen]);
+
+    // Navigation clavier : garde l'option active visible dans la liste et la modale.
+    useEffect(() => {
+        if (!isOpen) return;
+        const option = document.getElementById(`${baseId}-option-${activeOptionIndex}`);
+        option?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }, [isOpen, activeOptionIndex, baseId]);
+
+    const focusSearch = (input: HTMLInputElement) => {
+        openList();
+        input.select();
+        // La modale ne centre pas ce champ : la combobox gère son propre défilement.
+        input.scrollIntoView({block: 'center', inline: 'nearest'});
+    };
+
     return (
         <div className="space-y-3">
             <label
@@ -221,8 +258,8 @@ export default function BarCombobox({
                         value={searchDisplayValue}
                         onChange={(event) => handleSearchChange(event.target.value)}
                         onFocus={(event) => {
-                            openList();
-                            event.currentTarget.select();
+                            event.stopPropagation();
+                            focusSearch(event.currentTarget);
                         }}
                         onBlur={() => {
                             setIsOpen(false);
@@ -250,6 +287,7 @@ export default function BarCombobox({
 
                 {isOpen && (
                     <ul
+                        ref={listboxRef}
                         id={listboxId}
                         role="listbox"
                         aria-label={`Bars disponibles (${label})`}
