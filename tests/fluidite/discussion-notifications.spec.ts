@@ -21,6 +21,28 @@ function token(name: string): string {
     return `e2e-notification-${name}`;
 }
 
+// Budget de retry d'un destinataire transitoire, dérivé du code backend :
+// - core/realtime_relay.py : polling de repli toutes les 1,0 s et quarantaine
+//   après 5 échecs consécutifs (puis 300 s), donc au plus 5 tentatives ;
+// - scripts/ci/second_relay.py : polling toutes les 2,0 s et même plafond de
+//   5 échecs consécutifs ; c'est le second consommateur E2E du même événement.
+// Chaque tentative transitoire compte un échec pour l'événement dans le
+// registre local du consommateur. La borne est donc
+//   min(5, ceil(fenêtre/1 s) + 1) + min(5, ceil(fenêtre/2 s) + 1)
+// plus la tentative finale acceptée. Elle n'est pas une constante magique :
+// elle suit la durée réelle de la fenêtre pending mesurée par le scénario.
+const PUSH_FAILURE_QUARANTINE = 5;
+const API_RELAY_POLL_MS = 1_000;
+const SECOND_RELAY_POLL_MS = 2_000;
+
+function maxPushAttempts(pendingWindowMs: number): number {
+    const perConsumer = (pollMs: number) => Math.min(
+        PUSH_FAILURE_QUARANTINE,
+        Math.ceil(pendingWindowMs / pollMs) + 1,
+    );
+    return perConsumer(API_RELAY_POLL_MS) + perConsumer(SECOND_RELAY_POLL_MS) + 1;
+}
+
 function byUsername(users: UserSnapshot[]): Map<string, UserSnapshot> {
     return new Map(users.map((user) => [user.username, user]));
 }
@@ -239,6 +261,7 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         fixtures.setSquadMembership([F], false);
         fixtures.setSinkScenario(tokens[OWNER]!, 'accepted');
         fixtures.setSinkScenario(tokens[A]!, 'rejected_unregistered');
+        const bPendingSince = Date.now();
         fixtures.setSinkScenario(tokens[B]!, 'pending_authorization');
         fixtures.setSinkScenario(tokens[C]!, 'accepted');
         fixtures.setSinkScenario(tokens[E]!, 'accepted');
@@ -272,6 +295,7 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         expect(rejectedReasons(intermediate)[String(a.id)]).toBe('unregistered');
         expect(completedIds(intermediate)).not.toContain(b.id);
         expect(rejectedReasons(intermediate)[String(b.id)]).toBeUndefined();
+        const bPendingUntil = Date.now();
         fixtures.setSinkScenario(tokens[B]!, 'accepted');
         const completed = await waitForCompleted(targetEvent.id, [owner.id, b.id, c.id]);
         const finalEvent = await fixtures.waitForEventDispatched(completed.id);
@@ -280,8 +304,9 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         const countFor = (tokenValue: string): number => fixtures.recordsForEvent(finalRecords, finalEvent.id)
             .filter((record) => record.token === tokenValue).length;
         expect(countFor(tokens[A]!)).toBe(1);
-        expect(countFor(tokens[B]!)).toBeGreaterThanOrEqual(2);
-        expect(countFor(tokens[B]!)).toBeLessThanOrEqual(6);
+        const bMaxAttempts = maxPushAttempts(bPendingUntil - bPendingSince);
+        expect(countFor(tokens[B]!), `borne dérivée B = ${bMaxAttempts}`).toBeGreaterThanOrEqual(2);
+        expect(countFor(tokens[B]!), `borne dérivée B = ${bMaxAttempts}`).toBeLessThanOrEqual(bMaxAttempts);
         expect(countFor(tokens[OWNER]!)).toBe(1);
         expect(countFor(tokens[C]!)).toBe(1);
         expect(countFor(tokens[E]!)).toBe(0);
@@ -302,6 +327,7 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
             negativePreparation.push(event.id);
         }
         for (const eventId of negativePreparation) await fixtures.waitForEventDispatched(eventId);
+        const negativePendingSince = Date.now();
         fixtures.setSinkScenario(tokens[OWNER]!, 'http_error');
         fixtures.setSinkScenario(tokens[A]!, 'invalid_json');
         fixtures.setSinkScenario(tokens[B]!, 'unknown_status');
@@ -322,6 +348,7 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         expect(negativeIntermediate.dispatched_at).toBeNull();
         expect(completedIds(negativeIntermediate)).toEqual([h.id]);
         expect(rejectedReasons(negativeIntermediate)).toEqual({});
+        const negativePendingUntil = Date.now();
         for (const value of [tokens[OWNER]!, tokens[A]!, tokens[B]!, tokens[C]!]) {
             fixtures.setSinkScenario(value, 'accepted');
         }
@@ -330,9 +357,10 @@ test('C2 — discussion durable outcomes and privacy', async ({browser, request}
         const negativeRecords = await fixtures.readSinkRecords();
         const negativeCounts = negativeRecipients.map((value) => fixtures.recordsForEvent(negativeRecords, negativeFinal.id)
             .filter((record) => record.token === value).length);
+        const negativeMaxAttempts = maxPushAttempts(negativePendingUntil - negativePendingSince);
         for (const count of negativeCounts.slice(0, 4)) {
             expect(count).toBeGreaterThanOrEqual(2);
-            expect(count).toBeLessThanOrEqual(6);
+            expect(count, `borne dérivée négatifs = ${negativeMaxAttempts}`).toBeLessThanOrEqual(negativeMaxAttempts);
         }
         expect(negativeCounts[4]).toBe(1);
         expect(new Set(fixtures.tokensForEvent(negativeRecords, negativeFinal.id))).toEqual(new Set(negativeRecipients));
