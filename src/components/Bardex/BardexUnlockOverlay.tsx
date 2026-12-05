@@ -7,6 +7,7 @@ import {
     type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {createPortal} from 'react-dom';
+import {motion as Motion} from 'framer-motion';
 import BardexCard from './BardexCard';
 import type {BarRarity, BardexRevealOut} from '../../types/bardex';
 import {isSfxEnabled, playSfx, toggleSfx, unlockAudio} from '../../lib/bardexSfx';
@@ -137,11 +138,15 @@ function buildParticles(width: number, height: number, rarity: BarRarity): Parti
 export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: BardexUnlockOverlayProps) {
     const {bar, reward_pills_awarded} = reveal;
     const prefersReducedMotion = usePrefersReducedMotion();
+    const motion = !prefersReducedMotion;
 
     const [phase, setPhase] = useState<Phase>('sealed');
     const [shaking, setShaking] = useState(false);
     const [settled, setSettled] = useState(false);
     const [soundOn, setSoundOn] = useState(() => isSfxEnabled());
+    // Transition de sortie vers l'onglet Bardex : la carte s'envole, le fond s'estompe.
+    const [leaving, setLeaving] = useState(false);
+    const leavingRef = useRef(false);
 
     const panelRef = useRef<HTMLDivElement>(null);
     const sealRef = useRef<HTMLButtonElement>(null);
@@ -359,6 +364,16 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
         if (next) playSfx('drop');
     };
 
+    // CTA « Voir mon Bardex » : la carte révélée rétrécit et vole vers le haut
+    // pendant que le fond s'estompe, puis on navigue. reduced-motion : fondu court.
+    const handleViewBardex = useCallback(() => {
+        if (leavingRef.current) return;
+        leavingRef.current = true;
+        stopParticles();
+        setLeaving(true);
+        schedule(() => onViewBardex(), motion ? 440 : 160);
+    }, [motion, onViewBardex, schedule, stopParticles]);
+
     const handleTilt = useCallback(
         (event: ReactPointerEvent<HTMLDivElement>) => {
             if (prefersReducedMotion) return;
@@ -405,7 +420,6 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
     const location = [bar.district, bar.city].filter(Boolean).join(' • ');
     const flavor = bar.flavor_text || bar.concept_title || `${bar.type}${bar.district ? ` à ${bar.district}` : ''}.`;
     const hasPrism = bar.rarity === 'legendary' || bar.rarity === 'epic';
-    const motion = !prefersReducedMotion;
 
     const soundButton = (
         <button
@@ -432,13 +446,16 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
     );
 
     return createPortal(
-        <div
+        <Motion.div
             ref={panelRef}
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="bardex-unlock-title"
-            className={`fixed inset-0 z-[200] h-[100dvh] w-full overflow-hidden bg-[#0B1120] text-white ${
+            initial={false}
+            animate={{opacity: leaving ? 0 : 1}}
+            transition={{duration: motion ? 0.34 : 0.16, delay: leaving && motion ? 0.12 : 0}}
+            className={`fixed inset-0 z-[200] min-h-[100lvh] w-full overflow-hidden bg-[#0B1120] text-white ${
                 shaking && motion ? 'animate-bardex-screen-shake' : ''
             }`}
         >
@@ -480,7 +497,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
             )}
 
             <div
-                className="relative z-[25] mx-auto flex h-full w-full max-w-md flex-col px-4"
+                className="relative z-[25] mx-auto flex h-[100dvh] w-full max-w-md flex-col px-4"
                 style={{
                     paddingTop: 'max(1rem, env(safe-area-inset-top))',
                     paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
@@ -514,7 +531,12 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                 </p>
                             </div>
 
-                            <div className="flex flex-1 flex-col items-center justify-center py-2 perspective-[1100px]">
+                            <Motion.div
+                                initial={false}
+                                animate={leaving ? {y: -240, scale: 0.14, opacity: 0} : {y: 0, scale: 1, opacity: 1}}
+                                transition={leaving ? {duration: motion ? 0.42 : 0.16, ease: [0.4, 0, 1, 1]} : {duration: 0}}
+                                className={`flex flex-1 flex-col items-center justify-center py-2 perspective-[1100px] ${leaving ? 'pointer-events-none' : ''}`}
+                            >
                                 <div
                                     ref={cardWrapRef}
                                     className={`relative w-[186px] touch-none rounded-[22px] p-[5px] shadow-[0_24px_60px_rgba(0,0,0,0.65)] sm:w-[228px] ${
@@ -550,7 +572,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                         {bar.icon} {bar.rarity_label}
                                     </div>
                                 </div>
-                            </div>
+                            </Motion.div>
 
                             <div className="space-y-2">
                                 <div
@@ -592,8 +614,9 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                     <button
                                         ref={ctaRef}
                                         type="button"
-                                        onClick={onViewBardex}
-                                        className="min-h-12 flex-1 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-orange-500/30 transition active:scale-95 hover:from-amber-300 hover:to-orange-400"
+                                        onClick={handleViewBardex}
+                                        disabled={leaving}
+                                        className="min-h-12 flex-1 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-orange-500/30 transition active:scale-95 hover:from-amber-300 hover:to-orange-400 disabled:opacity-80"
                                     >
                                         Voir mon Bardex
                                     </button>
@@ -712,7 +735,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                     )}
                 </div>
             </div>
-        </div>,
+        </Motion.div>,
         document.body,
     );
 }
