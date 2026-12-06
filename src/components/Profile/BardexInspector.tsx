@@ -2,6 +2,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {PointerEvent as ReactPointerEvent} from 'react';
 import {useReducedMotion} from 'framer-motion';
 import {useBardexBarStats} from '../../hooks/useBardex';
+import {useBardexTransitionStore} from '../../store/useBardexTransitionStore';
 import {gradientStyle} from '../../lib/bardex';
 import type {
     BarRarity,
@@ -80,6 +81,12 @@ const CARD_WIDTH = 176;
 const CARD_HEIGHT = 248;
 const CARD_MIN_SCALE = 0.4;
 const CARD_MAX_SCALE = 1.6;
+/**
+ * Marge réservée autour de la carte pour son flottement (translate -5 px) et
+ * son ombre portée (12 px) : la carte ne passe jamais sous la barre d'onglets.
+ */
+const CARD_H_MARGIN = 8;
+const CARD_V_MARGIN = 44;
 /** Seuil au-delà duquel un appui devient un glissement (capture du pointeur). */
 const DRAG_THRESHOLD = 8;
 
@@ -190,6 +197,11 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
     const suppressClickRef = useRef(false);
     const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+    // Transition à élément partagé : la scène publie le rectangle de sa carte
+    // pour que la carte révélée vienne s'y fondre (R13).
+    const publishTarget = useBardexTransitionStore((state) => state.publishTarget);
+    const flightBarId = useBardexTransitionStore((state) => state.flight?.bar.id ?? null);
+
     const faceIdBase = useId();
     const frontFaceId = `${faceIdBase}-front`;
     const backFaceId = `${faceIdBase}-back`;
@@ -208,7 +220,8 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
     // autre membre, « TES VIS. » lève l'ambiguïté (S-4).
     const visitsLabel = isOwnProfile ? 'VIS.' : 'TES VIS.';
 
-    // Mise à l'échelle de la carte 176×248 dans l'espace disponible.
+    // Mise à l'échelle de la carte 176×248 dans l'espace disponible, en
+    // réservant la marge du flottement et de l'ombre (R11).
     useLayoutEffect(() => {
         const stage = stageRef.current;
         const frame = frameRef.current;
@@ -219,19 +232,51 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
             const availableHeight = stage.clientHeight;
             if (availableWidth <= 0 || availableHeight <= 0) return;
             const next = clamp(
-                Math.min(availableWidth / CARD_WIDTH, availableHeight / CARD_HEIGHT),
+                Math.min(
+                    (availableWidth - CARD_H_MARGIN * 2) / CARD_WIDTH,
+                    (availableHeight - CARD_V_MARGIN) / CARD_HEIGHT,
+                ),
                 CARD_MIN_SCALE,
                 CARD_MAX_SCALE,
             );
             scaler.style.transform = `scale(${next})`;
             frame.style.width = `${CARD_WIDTH * next}px`;
             frame.style.height = `${CARD_HEIGHT * next}px`;
+            const rect = frame.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                publishTarget(card.id, {
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                });
+            }
         };
         update();
         const observer = new ResizeObserver(update);
         observer.observe(stage);
         return () => observer.disconnect();
-    }, []);
+    }, [card.id, publishTarget]);
+
+    // Si la scène était déjà montée quand le vol démarre (révélation depuis le
+    // profil), elle republie sa cible pour ne pas attendre un redimensionnement.
+    useEffect(() => {
+        if (flightBarId !== card.id) return undefined;
+        const frame = frameRef.current;
+        if (!frame) return undefined;
+        const raf = window.requestAnimationFrame(() => {
+            const rect = frame.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                publishTarget(card.id, {
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                });
+            }
+        });
+        return () => window.cancelAnimationFrame(raf);
+    }, [flightBarId, card.id, publishTarget]);
 
     // Le minuteur anti-click d'un glissement ne doit pas survivre au démontage.
     useEffect(() => {

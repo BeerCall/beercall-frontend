@@ -2,16 +2,25 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {useUserStore} from '../../store/useUserStore';
 import {useGameUIStore} from '../../store/useGameUIStore';
+import {useBardexTransitionStore, type BardexRect} from '../../store/useBardexTransitionStore';
 import {useDocumentVisible} from '../../hooks/useDocumentVisible';
 import {useMarkRevealed, usePendingReveals} from '../../hooks/useBardex';
 import type {BardexRevealOut} from '../../types/bardex';
 import BardexUnlockOverlay from './BardexUnlockOverlay';
+import BardexFlightLayer from './BardexFlightLayer';
+
+function prefersReducedMotion(): boolean {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 /**
  * Monte la cinématique d'ouverture pour chaque capture Bardex en attente.
  * Ne fait rien pour un visiteur non connecté (aucun appel API). Joue les
  * captures une par une et ne rejoue jamais celle affichée ou déjà traitée
  * pendant la session ; refait un point sur les captures au retour au premier plan.
+ * La couche volante est montée ici (donc dans `Layout`) pour survivre à la
+ * navigation vers le Bardex (R13).
  */
 export default function BardexRevealHost() {
     const isAuthenticated = useUserStore((state) => state.isAuthenticated);
@@ -26,10 +35,11 @@ function BardexRevealHostInner() {
     const isGameScreenOpen = useGameUIStore((state) => state.isGameScreenOpen);
     const {data, refetch} = usePendingReveals();
     const markRevealed = useMarkRevealed();
+    const transitionStart = useBardexTransitionStore((state) => state.start);
     const [active, setActive] = useState<BardexRevealOut | null>(null);
     const handledRef = useRef<Set<number>>(new Set());
     const previousVisible = useRef(visible);
-    // Après « Voir mon Bardex », la révélation suivante attend un vrai retour
+    // Après l'ajout au Bardex, la révélation suivante attend un vrai retour
     // (sortie du profil ou retour au premier plan), jamais pendant la navigation.
     const holdNext = useRef(false);
     const holdSawProfile = useRef(false);
@@ -72,28 +82,37 @@ function BardexRevealHostInner() {
         setActive(null);
     }, [markRevealed]);
 
-    const handleClose = useCallback(() => {
-        if (active) acknowledge(active);
-    }, [active, acknowledge]);
-
-    const handleViewBardex = useCallback(() => {
-        if (!active) return;
-        const cardId = active.bar.id;
-        holdNext.current = true;
-        holdSawProfile.current = false;
-        holdSawHidden.current = false;
-        acknowledge(active);
-        navigate(`/profile?tab=bardex&card=${encodeURIComponent(cardId)}`);
-    }, [active, acknowledge, navigate]);
-
-    if (!active) return null;
+    // R13 : la carte révélée devient un élément partagé. On pose le rectangle de
+    // départ, on laisse l'overlay s'estomper, puis on navigue vers l'inspecteur
+    // où la couche volante rejoindra la carte publiée par la scène.
+    const handleAddToBardex = useCallback(
+        (from: BardexRect) => {
+            if (!active) return;
+            const reveal = active;
+            const cardId = reveal.bar.id;
+            holdNext.current = true;
+            holdSawProfile.current = false;
+            holdSawHidden.current = false;
+            const reduced = prefersReducedMotion();
+            if (!reduced) transitionStart(reveal.bar, from);
+            window.setTimeout(() => {
+                acknowledge(reveal);
+                navigate(`/profile?tab=bardex&card=${encodeURIComponent(cardId)}`);
+            }, reduced ? 140 : 220);
+        },
+        [active, acknowledge, navigate, transitionStart],
+    );
 
     return (
-        <BardexUnlockOverlay
-            key={active.capture_id}
-            reveal={active}
-            onClose={handleClose}
-            onViewBardex={handleViewBardex}
-        />
+        <>
+            {active && (
+                <BardexUnlockOverlay
+                    key={active.capture_id}
+                    reveal={active}
+                    onAddToBardex={handleAddToBardex}
+                />
+            )}
+            <BardexFlightLayer/>
+        </>
     );
 }

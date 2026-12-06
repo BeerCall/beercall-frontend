@@ -1,52 +1,15 @@
 /**
  * Effets sonores de l'ouverture de booster Bardex — synthèse Web Audio, sans
- * fichier audio. Muet par défaut (D4/Q7) ; la préférence est mémorisée dans
- * localStorage et l'AudioContext n'est créé qu'au premier geste utilisateur
- * (déverrouillage iOS/Safari).
+ * fichier audio. Le son est **actif par défaut**, comme la vitrine (R12) : pas
+ * de préférence ni de bouton. L'AudioContext n'est créé qu'au premier geste
+ * utilisateur (déverrouillage iOS/Safari), et iOS respecte le mode silencieux.
  */
 
 export type BardexSfx = 'drop' | 'charge' | 'reveal';
 
-const STORAGE_KEY = 'beercall:bardex-sfx';
-
-let enabled: boolean | null = null;
 let audioContext: AudioContext | null = null;
 
-function readPreference(): boolean {
-    if (enabled !== null) return enabled;
-    try {
-        enabled = window.localStorage.getItem(STORAGE_KEY) === 'on';
-    } catch {
-        enabled = false;
-    }
-    return enabled;
-}
-
-/** La préférence sonore courante (muette par défaut). */
-export function isSfxEnabled(): boolean {
-    return readPreference();
-}
-
-/** Active/coupe le son et mémorise le choix. À appeler depuis un geste. */
-export function setSfxEnabled(next: boolean): void {
-    enabled = next;
-    try {
-        window.localStorage.setItem(STORAGE_KEY, next ? 'on' : 'off');
-    } catch {
-        // Stockage optionnel : le son reste utilisable pour la session.
-    }
-    if (next) unlockAudio();
-}
-
-/** Bascule la préférence et renvoie le nouvel état. À appeler depuis un geste. */
-export function toggleSfx(): boolean {
-    const next = !readPreference();
-    setSfxEnabled(next);
-    return next;
-}
-
 function getAudioContext(): AudioContext | null {
-    if (!readPreference()) return null;
     try {
         if (!audioContext) audioContext = new AudioContext();
         if (audioContext.state === 'suspended') void audioContext.resume();
@@ -62,7 +25,7 @@ export function unlockAudio(): void {
     if (context && context.state === 'suspended') void context.resume();
 }
 
-/** Joue un effet synthétisé ; silencieux tant que le son est coupé ou bloqué. */
+/** Joue un effet synthétisé ; silencieux tant que le navigateur bloque l'audio. */
 export function playSfx(type: BardexSfx): void {
     const context = getAudioContext();
     if (!context) return;

@@ -77,6 +77,11 @@ export interface BardexBarStatsOut {
     my_visits: number;
     total_visitors: number;
     podium: BardexPodiumEntry[];
+    /**
+     * Rang du lecteur sur ce bar (1 = maire). Ajouté par le backend B10 ;
+     * absent tant que la migration n'est pas déployée, d'où l'optionnel.
+     */
+    my_rank?: number | null;
 }
 
 /** Capture non encore révélée, rejouée par l'animation d'ouverture (T6). */
@@ -84,5 +89,10 @@ export interface BardexRevealOut {
     capture_id: number;
     captured_at: string;
     reward_pills_awarded: number;
+    /**
+     * Trophées gagnés par le BeerCall qui a débloqué la carte (B10, persistés
+     * sur la capture). Absent avant la migration : traité comme 0.
+     */
+    trophies_awarded?: number;
     bar: BarOut;
 }

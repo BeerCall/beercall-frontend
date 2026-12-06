@@ -262,7 +262,7 @@ export default function BardexPanel({
     return (
         <div className="flex h-full min-h-0 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto hide-scrollbar">
-                <div className="px-5 pt-5 sm:px-7 sm:pt-6">
+                <div className="sticky top-0 z-10 bg-white px-5 pt-5 pb-3 shadow-[0_10px_18px_-16px_rgba(15,23,42,0.55)] sm:px-7 sm:pt-6">
                     <div className="flex items-end justify-between gap-3">
                         <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-gray-400">
                             <Trophy size={14}/>
@@ -502,10 +502,11 @@ const BardexGridItem = memo(function BardexGridItem({
 }: BardexGridItemProps) {
     const itemRef = useRef<HTMLDivElement>(null);
 
-    // Carte d'arrivée (`?card=`) : la rendre visible sans faire défiler le profil.
+    // Carte d'arrivée (`?card=`) ou atterrissage du vol : la rendre visible
+    // sans la laisser sous l'en-tête collant ni faire défiler le profil.
     useEffect(() => {
         if (!highlighted) return;
-        itemRef.current?.scrollIntoView({block: 'nearest'});
+        itemRef.current?.scrollIntoView({block: 'center'});
     }, [highlighted]);
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

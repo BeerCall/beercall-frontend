@@ -10,13 +10,18 @@ import {createPortal} from 'react-dom';
 import {motion as Motion} from 'framer-motion';
 import BardexCard from './BardexCard';
 import type {BarRarity, BardexRevealOut} from '../../types/bardex';
-import {isSfxEnabled, playSfx, toggleSfx, unlockAudio} from '../../lib/bardexSfx';
+import {playSfx, unlockAudio} from '../../lib/bardexSfx';
+import {useBardexBarStats, useBardexCollection} from '../../hooks/useBardex';
 import {useFocusTrap} from '../../hooks/useFocusTrap';
+import type {BardexRect} from '../../store/useBardexTransitionStore';
 
 interface BardexUnlockOverlayProps {
     reveal: BardexRevealOut;
-    onClose: () => void;
-    onViewBardex: () => void;
+    /**
+     * Action « Ajouter à mon Bardex » : reçoit le rectangle courant de la carte
+     * révélée (départ du vol vers l'inspecteur), puis l'hôte navigue.
+     */
+    onAddToBardex: (from: BardexRect) => void;
 }
 
 type Phase = 'sealed' | 'breaking' | 'revealed';
@@ -44,13 +49,6 @@ const RARITY_FRAME: Record<BarRarity, string> = {
     rare: 'bg-gradient-to-br from-cyan-400 via-sky-500 to-blue-600',
     epic: 'bg-gradient-to-br from-purple-400 via-fuchsia-500 to-indigo-600',
     legendary: 'bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500',
-};
-
-const RARITY_PILL: Record<BarRarity, string> = {
-    common: 'bg-slate-800 text-white',
-    rare: 'bg-cyan-600 text-white',
-    epic: 'bg-purple-700 text-white',
-    legendary: 'bg-slate-950 text-amber-300',
 };
 
 const RARITY_STAMP: Record<BarRarity, string> = {
@@ -131,12 +129,35 @@ function buildParticles(width: number, height: number, rarity: BarRarity): Parti
     return particles;
 }
 
+/** Compteur animé (vitrine `animateCounter`) : 0 → valeur sur 650 ms. */
+function CountUp({value, run}: {value: number; run: boolean}) {
+    const [display, setDisplay] = useState(0);
+    useEffect(() => {
+        if (!run) return undefined;
+        let frame = 0;
+        const start = performance.now();
+        const duration = 650;
+        const step = (now: number) => {
+            const progress = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            setDisplay(Math.round(eased * value));
+            if (progress < 1) frame = window.requestAnimationFrame(step);
+        };
+        frame = window.requestAnimationFrame(step);
+        return () => window.cancelAnimationFrame(frame);
+    }, [value, run]);
+    return <>{display}</>;
+}
+
 /**
  * Cinématique d'ouverture d'un booster Bardex : sceau → brisure → révélation.
- * Portée de la vitrine (`_bardex-sandbox/index.html`) et adaptée au React :
- * particules canvas plafonnées, DPR ≤ 2, rAF coupé hors écran, prefers-reduced-motion.
+ * R12 : aucune croix ni bouton Son (le son est actif par défaut, déverrouillé
+ * au premier geste). R13 : tuiles Capsules / Trophées / Podium, avancement de la
+ * ville et bouton icône qui déclenche le vol de la carte vers l'inspecteur.
+ * Portée de la vitrine (`_bardex-sandbox/index.html`), adaptée au React :
+ * particules canvas plafonnées, DPR ≤ 2, rAF coupé hors écran, reduced-motion.
  */
-export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: BardexUnlockOverlayProps) {
+export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnlockOverlayProps) {
     const {bar, reward_pills_awarded} = reveal;
     const prefersReducedMotion = usePrefersReducedMotion();
     const motion = !prefersReducedMotion;
@@ -144,10 +165,28 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
     const [phase, setPhase] = useState<Phase>('sealed');
     const [shaking, setShaking] = useState(false);
     const [settled, setSettled] = useState(false);
-    const [soundOn, setSoundOn] = useState(() => isSfxEnabled());
-    // Transition de sortie vers l'onglet Bardex : la carte s'envole, le fond s'estompe.
+    const [countsStarted, setCountsStarted] = useState(false);
+    // Transition de sortie vers l'onglet Bardex : le fond s'estompe, l'hôte
+    // envoie la carte voler vers l'inspecteur.
     const [leaving, setLeaving] = useState(false);
     const leavingRef = useRef(false);
+
+    // Données de la phase révélée : podium de la barre + avancement de la ville.
+    const statsQuery = useBardexBarStats(bar.id);
+    const collectionQuery = useBardexCollection('me');
+    const rank = statsQuery.data?.my_rank ?? null;
+    const cityProgress = collectionQuery.data?.cities.find((city) => city.city === bar.city) ?? null;
+    const capturedCount = cityProgress?.captured ?? collectionQuery.data?.captured ?? 0;
+    const totalCount = cityProgress?.total ?? collectionQuery.data?.total ?? 0;
+    const progressPercent = totalCount > 0 ? Math.min(100, Math.round((capturedCount / totalCount) * 100)) : 0;
+    const podiumValue =
+        rank === 1
+            ? '👑 MAIRE'
+            : rank !== null && rank > 1 && rank <= 3
+                ? '🥈 TOP 3'
+                : rank !== null && rank > 3
+                    ? `#${rank}`
+                    : '—';
 
     const panelRef = useRef<HTMLDivElement>(null);
     const sealRef = useRef<HTMLButtonElement>(null);
@@ -279,24 +318,13 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
         };
     }, [phase, prefersReducedMotion, startBurst, runParticles, stopParticles]);
 
-    // Focus initial, restauration, Échap et boucle de tabulation : piège partagé.
-    useFocusTrap(panelRef, {onEscape: onClose, initialFocusRef: sealRef, initialFocusDelay: 50});
-
-    // Focus sur l'action principale dès que la carte est révélée.
-    useEffect(() => {
-        if (phase !== 'revealed') return;
-        const timer = window.setTimeout(() => ctaRef.current?.focus(), 60);
-        return () => window.clearTimeout(timer);
-    }, [phase]);
-
-    // Échap + piège à focus : assurés par `useFocusTrap`.
-
     const handleOpen = useCallback(() => {
         if (openedRef.current || phase !== 'sealed') return;
         openedRef.current = true;
         unlockAudio();
         if (prefersReducedMotion) {
             setPhase('revealed');
+            setCountsStarted(true);
             playSfx('reveal');
             return;
         }
@@ -306,25 +334,39 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
             setPhase('revealed');
             setShaking(true);
             playSfx('reveal');
+            schedule(() => setCountsStarted(true), 550);
             schedule(() => setShaking(false), 350);
         }, 400);
     }, [phase, prefersReducedMotion, schedule]);
 
-    const toggleSound = () => {
-        const next = toggleSfx();
-        setSoundOn(next);
-        if (next) playSfx('drop');
-    };
+    // Focus initial, restauration, Échap et boucle de tabulation : piège partagé.
+    // Échap suit la même action que la carte (ouverture puis ajout au Bardex).
+    useFocusTrap(panelRef, {
+        onEscape: phase === 'revealed' ? () => handleAction() : handleOpen,
+        initialFocusRef: sealRef,
+        initialFocusDelay: 50,
+    });
 
-    // CTA « Voir mon Bardex » : la carte révélée rétrécit et vole vers le haut
-    // pendant que le fond s'estompe, puis on navigue. reduced-motion : fondu court.
-    const handleViewBardex = useCallback(() => {
+    // Focus sur l'action principale dès que la carte est révélée.
+    useEffect(() => {
+        if (phase !== 'revealed') return;
+        const timer = window.setTimeout(() => ctaRef.current?.focus(), 60);
+        return () => window.clearTimeout(timer);
+    }, [phase]);
+
+    const handleAction = useCallback(() => {
         if (leavingRef.current) return;
+        const element = cardWrapRef.current;
+        if (!element) return;
+        // Rectangle courant de la carte révélée : départ du vol vers l'inspecteur.
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
         leavingRef.current = true;
         stopParticles();
         setLeaving(true);
-        schedule(() => onViewBardex(), motion ? 440 : 160);
-    }, [motion, onViewBardex, schedule, stopParticles]);
+        playSfx('drop');
+        onAddToBardex({left: rect.left, top: rect.top, width: rect.width, height: rect.height});
+    }, [onAddToBardex, stopParticles]);
 
     const handleTilt = useCallback(
         (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -372,30 +414,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
     const location = [bar.district, bar.city].filter(Boolean).join(' • ');
     const flavor = bar.flavor_text || bar.concept_title || `${bar.type}${bar.district ? ` à ${bar.district}` : ''}.`;
     const hasPrism = bar.rarity === 'legendary' || bar.rarity === 'epic';
-
-    const soundButton = (
-        <button
-            type="button"
-            onClick={toggleSound}
-            aria-pressed={soundOn}
-            aria-label={soundOn ? 'Couper le son' : 'Activer le son'}
-            className="flex min-h-11 items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-slate-200 transition hover:bg-white/20"
-        >
-            <span aria-hidden="true">{soundOn ? '🔊' : '🔇'}</span>
-            <span>{soundOn ? 'Son ON' : 'Son OFF'}</span>
-        </button>
-    );
-
-    const closeButton = (
-        <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-slate-200 transition hover:bg-white/20"
-        >
-            ✕
-        </button>
-    );
+    const trophies = reveal.trophies_awarded ?? 0;
 
     return createPortal(
         <Motion.div
@@ -406,8 +425,9 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
             aria-labelledby="bardex-unlock-title"
             initial={false}
             animate={{opacity: leaving ? 0 : 1}}
-            transition={{duration: motion ? 0.34 : 0.16, delay: leaving && motion ? 0.12 : 0}}
-            className={`fixed inset-0 z-[200] min-h-[100lvh] w-full overflow-hidden bg-[#0B1120] text-white ${
+            transition={{duration: motion ? 0.3 : 0.16, ease: 'easeOut'}}
+            style={{height: 'calc(100dvh + var(--app-screen-extra))'}}
+            className={`fixed inset-x-0 top-0 z-[200] w-full overflow-hidden bg-[#0B1120] text-white ${
                 shaking && motion ? 'animate-bardex-screen-shake' : ''
             }`}
         >
@@ -458,18 +478,6 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                 <div className={`flex min-h-0 flex-1 flex-col ${motion ? '' : 'animate-bardex-fade-in'}`}>
                     {isRevealed ? (
                         <>
-                            <div className="flex w-full items-start justify-between gap-2">
-                                <span
-                                    className={`rounded-full px-2.5 py-0.5 text-[8.5px] font-black uppercase tracking-wider shadow ${RARITY_PILL[bar.rarity]}`}
-                                >
-                                    ✨ {bar.rarity_label} • {bar.dex_num}
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                    {soundButton}
-                                    {closeButton}
-                                </div>
-                            </div>
-
                             <div className="flex flex-col items-center text-center">
                                 <h2
                                     id="bardex-unlock-title"
@@ -483,17 +491,10 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                 </p>
                             </div>
 
-                            <Motion.div
-                                initial={false}
-                                animate={
-                                    leaving
-                                        ? motion
-                                            ? {y: -240, scale: 0.14, opacity: 0}
-                                            : {opacity: 0}
-                                        : {y: 0, scale: 1, opacity: 1}
-                                }
-                                transition={leaving ? {duration: motion ? 0.42 : 0.16, ease: [0.4, 0, 1, 1]} : {duration: 0}}
-                                className={`flex flex-1 flex-col items-center justify-center py-2 perspective-[1100px] ${leaving ? 'pointer-events-none' : ''}`}
+                            <div
+                                className={`flex flex-1 flex-col items-center justify-center py-2 perspective-[1100px] ${
+                                    leaving ? 'pointer-events-none' : ''
+                                }`}
                             >
                                 <div
                                     ref={cardWrapRef}
@@ -530,7 +531,7 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                         {bar.icon} {bar.rarity_label}
                                     </div>
                                 </div>
-                            </Motion.div>
+                            </div>
 
                             <div className="space-y-2">
                                 <div
@@ -547,7 +548,9 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                             motion ? 'animate-bardex-reward-1' : ''
                                         }`}
                                     >
-                                        <div className="text-xs font-black text-amber-300">+{reward_pills_awarded} 💊</div>
+                                        <div className="text-xs font-black text-amber-300">
+                                            +<CountUp value={reward_pills_awarded} run={countsStarted}/> 💊
+                                        </div>
                                         <div className="mt-0.5 text-[8px] font-bold uppercase text-slate-400">Capsules</div>
                                     </div>
                                     <div
@@ -555,51 +558,61 @@ export default function BardexUnlockOverlay({reveal, onClose, onViewBardex}: Bar
                                             motion ? 'animate-bardex-reward-2' : ''
                                         }`}
                                     >
-                                        <div className="text-xs font-black text-white">🃏 {bar.dex_num}</div>
-                                        <div className="mt-0.5 text-[8px] font-bold uppercase text-slate-400">Bardex</div>
+                                        <div className="text-xs font-black text-white">
+                                            +<CountUp value={trophies} run={countsStarted}/> 🏆
+                                        </div>
+                                        <div className="mt-0.5 text-[8px] font-bold uppercase text-slate-400">Trophées</div>
                                     </div>
                                     <div
                                         className={`rounded-2xl border border-purple-400/30 bg-white/10 p-2 text-center ${
                                             motion ? 'animate-bardex-reward-3' : ''
                                         }`}
                                     >
-                                        <div className="text-xs font-black text-purple-300">{bar.rarity_label}</div>
-                                        <div className="mt-0.5 text-[8px] font-bold uppercase text-slate-400">Rareté</div>
+                                        <div className="text-xs font-black text-purple-300">{podiumValue}</div>
+                                        <div className="mt-0.5 text-[8px] font-bold uppercase text-slate-400">Podium</div>
                                     </div>
                                 </div>
 
-                                <div className={`flex items-center gap-2 pt-0.5 ${motion ? 'animate-bardex-reward-3' : ''}`}>
+                                <div
+                                    className={`flex items-stretch gap-2 ${
+                                        motion ? 'animate-bardex-reward-3' : ''
+                                    }`}
+                                >
+                                    <div className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+                                        <div className="mb-1 flex items-center justify-between gap-2 text-[9.5px] font-extrabold">
+                                            <span className="truncate uppercase tracking-wider text-slate-300">
+                                                BAR-DEX {bar.city.toUpperCase()}
+                                            </span>
+                                            <span className="shrink-0 text-amber-300 tabular-nums">
+                                                {capturedCount} / {totalCount}
+                                            </span>
+                                        </div>
+                                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                                            <Motion.div
+                                                initial={false}
+                                                animate={{width: `${countsStarted ? progressPercent : 0}%`}}
+                                                transition={{duration: motion ? 1 : 0, ease: 'easeOut'}}
+                                                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
+                                            />
+                                        </div>
+                                    </div>
+
                                     <button
                                         ref={ctaRef}
                                         type="button"
-                                        onClick={handleViewBardex}
+                                        onClick={handleAction}
                                         disabled={leaving}
-                                        className="min-h-12 flex-1 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-orange-500/30 transition active:scale-95 hover:from-amber-300 hover:to-orange-400 disabled:opacity-80"
+                                        aria-label="Ajouter à mon Bardex"
+                                        title="Ajouter à mon Bardex"
+                                        className="flex w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-2xl text-slate-950 shadow-lg shadow-orange-500/30 transition active:scale-95 hover:from-amber-300 hover:to-orange-400 disabled:opacity-80"
                                     >
-                                        Voir mon Bardex
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={onClose}
-                                        className="min-h-12 rounded-2xl border border-white/15 bg-white/10 px-4 text-xs font-extrabold text-white transition active:scale-95 hover:bg-white/20"
-                                    >
-                                        Fermer
+                                        <span aria-hidden="true">🃏</span>
                                     </button>
                                 </div>
                             </div>
                         </>
                     ) : (
                         <>
-                            <div className="flex w-full items-start justify-between gap-2">
-                                <span className="rounded-full border border-emerald-400/35 bg-emerald-500/20 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-300">
-                                    ✓ BeerCall validé
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                    {soundButton}
-                                    {closeButton}
-                                </div>
-                            </div>
-
                             <div className="flex flex-col items-center text-center">
                                 {location && (
                                     <div className="mt-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-400">

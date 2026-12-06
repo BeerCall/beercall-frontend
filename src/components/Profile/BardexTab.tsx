@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {useBardexCollection} from '../../hooks/useBardex';
+import {useBardexTransitionStore} from '../../store/useBardexTransitionStore';
 import type {BardexCardOut} from '../../types/bardex';
 import BardexInspector from './BardexInspector';
 import BardexPanel from './BardexPanel';
@@ -59,7 +60,14 @@ export default function BardexTab({userRef, isOwnProfile, tabsSelector}: BardexT
     const cards = useMemo(() => data?.cards ?? [], [data]);
     const selected = useMemo(() => pickSelectedCard(cards, cardParam), [cards, cardParam]);
     const selectedId = selected?.id ?? null;
-    const highlightId = arrivalCardId && selectedId === arrivalCardId ? selectedId : null;
+    // Halo de la vignette : arrivée `?card=` ou atterrissage du vol de la carte.
+    const landedBarId = useBardexTransitionStore((state) => state.landedBarId);
+    const highlightId =
+        arrivalCardId && selectedId === arrivalCardId
+            ? selectedId
+            : landedBarId && selectedId === landedBarId
+                ? landedBarId
+                : null;
 
     // Handler stable : `setSearchParams` fonctionnel évite de dépendre de l'objet
     // de recherche, donc le memo des 254 vignettes reste effectif.
