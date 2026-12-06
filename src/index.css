@@ -23,23 +23,26 @@ body {
 /* iOS 27.2 (WebKit 301994) dépolit et floute ce qui passe sous la barre
    d'état des PWA installées. La bande peinte ici est opaque sur toute la
    safe-area : le flou ne porte que sur une couleur unie et ne se voit pas.
-   Sous la safe-area, un court dégradé (18 px) la fond dans le contenu.
+   Sous la safe-area, un court dégradé (12 px) la fond dans le contenu.
    `min(...)` annule la hauteur hors iOS standalone (safe-area nulle) : le
-   dégradé ne recouvre alors aucun contenu sur desktop. */
+   dégradé ne recouvre alors aucun contenu sur desktop.
+   z-index 40 : au-dessus de la carte et des contenus qui défilent, mais sous
+   les éléments flottants (bandeaux et carte de squad z-50, modales, overlays,
+   toasts), qui restent nets. */
 body::before {
     content: "";
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: min(calc(env(safe-area-inset-top, 0px) + 18px), calc(env(safe-area-inset-top, 0px) * 2));
+    height: min(calc(env(safe-area-inset-top, 0px) + 12px), calc(env(safe-area-inset-top, 0px) * 2));
     background-image: linear-gradient(
         to bottom,
         var(--screen-edge-top, #f8fafc) 0,
         var(--screen-edge-top, #f8fafc) env(safe-area-inset-top, 0px),
         transparent 100%
     );
-    z-index: 2147483647;
+    z-index: 40;
     pointer-events: none;
 }
 
