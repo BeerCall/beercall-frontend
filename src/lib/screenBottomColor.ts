@@ -24,6 +24,9 @@ function paint(): void {
     const color = stack.length > 0 ? stack[stack.length - 1].color : '';
     document.documentElement.style.backgroundColor = color;
     document.body.style.backgroundColor = color;
+    // Même couleur pour la bande unie sous la barre d'état (cf. index.css).
+    if (color) document.documentElement.style.setProperty('--screen-edge-color', color);
+    else document.documentElement.style.removeProperty('--screen-edge-color');
 }
 
 export function pushScreenBottomColor(id: string, color: string): void {

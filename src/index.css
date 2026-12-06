@@ -19,6 +19,22 @@ body {
     margin: 0;
 }
 
+/* iOS 27.2 (WebKit 301994) dépolit et floute ce qui passe sous la barre
+   d'état des PWA installées. Une bande unie de la couleur de la surface
+   affichée couvre cette zone : le flou d'une couleur unie ne se voit pas.
+   Hauteur 0 hors iOS standalone (safe-area nulle). */
+body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: env(safe-area-inset-top, 0px);
+    background-color: var(--screen-edge-color, #f8fafc);
+    z-index: 2147483647;
+    pointer-events: none;
+}
+
 /* 🟩 NIVEAU 3 : L'APPLICATION REACT (Vert) */
 #root {
     /* Anchor the retained dashboard to the same app bounds as routed Layout. */
