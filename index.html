@@ -12,13 +12,15 @@
     <meta name="theme-color" content="#0F081C"/>
 
     <meta name="apple-mobile-web-app-capable" content="yes"/>
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+    <!-- `black` : barre d'état opaque dessinée par iOS, l'app commence dessous.
+         Avec `black-translucent`, iOS 27.2 dépolit le haut de l'app
+         (WebKit 301994) et aucun contournement CSS n'a fonctionné. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black"/>
     <meta name="apple-mobile-web-app-title" content="BeerCall"/>
 
     <meta name="mobile-web-app-capable" content="yes"/>
 </head>
 <body>
-<div id="ios-status-tint" aria-hidden="true"></div>
 <div id="root"></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>
