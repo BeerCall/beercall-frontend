@@ -10,10 +10,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 
     <meta name="theme-color" content="#0F081C"/>
-    <!-- ESSAI : manifeste (injecté par vite-plugin-pwa) mais aucune balise apple-mobile-web-app-* -->
+    <!-- ESSAI iOS 27 : aucune balise apple-mobile-web-app-* ; manifeste coupé par PWA_NO_MANIFEST=1 (comme next-webkit-bar) -->
 </head>
 <body>
-<div id="ios-status-tint" aria-hidden="true"></div>
+<div id="ios-status-tint" aria-hidden="true" style="background-color:#f8fafc"></div>
+<div id="ios-safe-zone" aria-hidden="true"></div>
 <div id="root"></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>

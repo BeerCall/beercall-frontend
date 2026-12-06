@@ -56,7 +56,19 @@ body {
     height: 11px;
     z-index: 2147483647;
     pointer-events: none;
-    background-color: var(--screen-edge-top, #f8fafc);
+    /* Couleur posée en style inline par `screenEdgeColors.ts` (Safari ne suit
+       pas un changement de variable CSS) ; valeur initiale ici. */
+    background-color: #f8fafc;
+}
+
+/* « Safe zone enforcer » de next-webkit-bar : calque fixe plein écran,
+   transparent, sous la bande ; avec la bande colorée, iOS teinte la barre. */
+#ios-safe-zone {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483646;
+    pointer-events: none;
+    background-color: transparent;
 }
 
 

@@ -51,17 +51,25 @@ function resolveColors(): Required<ScreenEdgeColors> {
     return {top, bottom};
 }
 
-let lastThemeTop = '';
-let themeFrame = 0;
+let lastTint = '';
+let tintFrame1 = 0;
+let tintFrame2 = 0;
+
+const OPAQUE_HEX = /^#[0-9a-f]{6}$/i;
 
 /**
- * iOS 26+ ne relit pas toujours la teinte quand la couleur change : on écrit
- * d'abord la couleur suffixée (`#rrggbbfe`) puis la vraie à l'image suivante,
- * comme next-webkit-bar.vercel.app.
+ * Teinte de la barre d'état iOS/Safari 26+, portage de
+ * github.com/ianfebi01/next-webkit-bar (`useSafariTintForce`) :
+ * 1. fond INLINE de la bande fixe `#ios-status-tint` (Safari l'échantillonne) ;
+ * 2. meta theme-color = couleur, image suivante couleur + `fe`, image
+ *    d'après couleur propre : ce va-et-vient force Safari à rééchantillonner.
+ * Une couleur non opaque garderait le dépoli : on conserve alors la dernière.
  */
-function retintStatusBar(color: string): void {
-    if (color === lastThemeTop || !/^#[0-9a-f]{6}$/i.test(color)) return;
-    lastThemeTop = color;
+function tintStatusBar(color: string): void {
+    if (color === lastTint || !OPAQUE_HEX.test(color)) return;
+    lastTint = color;
+    const strip = document.getElementById('ios-status-tint');
+    if (strip) strip.style.backgroundColor = color;
     let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (!meta) {
         meta = document.createElement('meta');
@@ -69,9 +77,13 @@ function retintStatusBar(color: string): void {
         document.head.appendChild(meta);
     }
     const target = meta;
-    cancelAnimationFrame(themeFrame);
-    target.setAttribute('content', `${color}fe`);
-    themeFrame = requestAnimationFrame(() => target.setAttribute('content', color));
+    cancelAnimationFrame(tintFrame1);
+    cancelAnimationFrame(tintFrame2);
+    target.setAttribute('content', color);
+    tintFrame1 = requestAnimationFrame(() => {
+        target.setAttribute('content', `${color}fe`);
+        tintFrame2 = requestAnimationFrame(() => target.setAttribute('content', color));
+    });
 }
 
 function paint(): void {
@@ -79,7 +91,7 @@ function paint(): void {
     const {top, bottom} = resolveColors();
     const root = document.documentElement;
     root.style.setProperty('--screen-edge-top', top);
-    retintStatusBar(top);
+    tintStatusBar(top);
     root.style.setProperty('--screen-edge-bottom', bottom);
     // WebKit 313800 : la bande hors viewport n'obéit qu'au fond de html/body.
     root.style.backgroundColor = bottom;
