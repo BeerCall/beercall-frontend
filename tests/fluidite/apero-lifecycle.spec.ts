@@ -240,7 +240,7 @@ finally:
             await (await chooser).setFiles({name: 'e2e.png', mimeType: 'image/png', buffer: PNG});
 
             await expect(page.getByRole('heading', {name: /Valider l'Apéro/})).toBeVisible({timeout: 15_000});
-            await page.getByPlaceholder('Ex: Bar Le Central...').fill(name);
+            await page.getByPlaceholder('Ex : Afterwork du vendredi').fill(name);
             await page.getByRole('button', {name: /LANCER L'APPEL/}).click();
             await expect(page.getByRole('heading', {name: /Valider l'Apéro/})).toHaveCount(0, {timeout: 90_000});
 
@@ -277,7 +277,7 @@ finally:
                 });
             });
             await expect(page.getByRole('heading', {name: /Programmer l'Apéro/})).toBeVisible({timeout: 15_000});
-            await page.getByPlaceholder('Ex: Bar Le Central, Parc...').fill(name);
+            await page.getByPlaceholder('Ex : Afterwork du vendredi').fill(name);
             // La valeur datetime-local doit etre calculee dans le fuseau du
             // navigateur (Europe/Paris), pas dans celui du runner (UTC).
             const local = await page.evaluate(() => {

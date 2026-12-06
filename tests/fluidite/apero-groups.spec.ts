@@ -539,7 +539,7 @@ test.describe('14c — regroupement visuel des apéros', () => {
         await expect(dialog).toHaveCount(0);
         const start = page.getByRole('heading', { name: "Démarrer l'Apéro" });
         await expect(start).toBeVisible({ timeout: 20_000 });
-        await expect(start.locator('xpath=../..').getByPlaceholder('Ex: Bar Le Central...'))
+        await expect(start.locator('xpath=../..').getByPlaceholder('Ex : Afterwork du vendredi'))
             .toHaveValue('E2E Serre Programme');
         await start.locator('xpath=..').getByRole('button').click();
         await expect(start).toHaveCount(0);
@@ -577,7 +577,7 @@ test.describe('14c — regroupement visuel des apéros', () => {
             await tapTotem(page, page.getByRole('button', { name: /Participer à l'apéro E2E Serre Programme/ }));
             await (await detailChooser).setFiles({ name: 'e2e.png', mimeType: 'image/png', buffer: PNG });
             await expect(start).toBeVisible();
-            await expect(start.locator('xpath=../..').getByPlaceholder('Ex: Bar Le Central...')).toHaveValue('E2E Serre Programme');
+            await expect(start.locator('xpath=../..').getByPlaceholder('Ex : Afterwork du vendredi')).toHaveValue('E2E Serre Programme');
             await start.locator('xpath=..').getByRole('button').click();
             await tapTotem(page, page.getByRole('button', { name: /Voir le monde de E2E Serre Passe/ }));
             await expect(worlds).toBeVisible();
