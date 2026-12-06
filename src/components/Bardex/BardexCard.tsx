@@ -82,6 +82,7 @@ export default function BardexCard({bar, captured, size = 'thumb'}: BardexCardPr
                         <img
                             src={thumbSource}
                             alt=""
+                            draggable={false}
                             loading="lazy"
                             decoding="async"
                             className="absolute inset-0 h-full w-full object-cover"
@@ -142,6 +143,7 @@ export default function BardexCard({bar, captured, size = 'thumb'}: BardexCardPr
                     <img
                         src={illustration}
                         alt={`Illustration de la carte ${bar.name}`}
+                        draggable={false}
                         width={640}
                         height={480}
                         loading="lazy"

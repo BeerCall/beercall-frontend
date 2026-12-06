@@ -481,6 +481,7 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
                             <img
                                 src={illustration}
                                 alt={`Illustration de la carte ${card.name}`}
+                                draggable={false}
                                 loading="lazy"
                                 decoding="async"
                                 className="absolute inset-0 h-full w-full object-cover"
@@ -636,6 +637,9 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
                             className={`relative h-full w-full cursor-grab touch-none select-none active:cursor-grabbing ${reduceMotion ? '' : 'bardex-card-float'}`}
                             style={{transformStyle: 'preserve-3d'}}
                             onPointerDown={handlePointerDown}
+                            // Sans cela, Chromium lance le glisser-déposer natif de l'illustration
+                            // au premier mouvement et émet `pointercancel`, ce qui annule le glissé.
+                            onDragStart={(event) => event.preventDefault()}
                             onPointerMove={handlePointerMove}
                             onPointerLeave={handlePointerLeave}
                             onLostPointerCapture={handleLostPointerCapture}

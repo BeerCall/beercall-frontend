@@ -448,6 +448,8 @@ export default function BardexUnlockOverlay({reveal, onRevealed, onAddToBardex}:
             ref={panelRef}
             tabIndex={-1}
             role="dialog"
+            // Pas de glisser-déposer natif des illustrations : il annulerait les gestes (pointercancel).
+            onDragStart={(event) => event.preventDefault()}
             aria-modal="true"
             aria-labelledby="bardex-unlock-title"
             initial={false}
