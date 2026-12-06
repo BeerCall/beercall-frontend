@@ -42,8 +42,8 @@ body {
 /* iOS 27.2 (WebKit 301994) dépolit et floute ce qui passe sous la barre
    d'état des PWA installées. La bande peinte ici est opaque jusqu'à
    `--app-top-inset` (safe-area + 24 px en PWA iOS, cf. plus haut) : le dépoli
-   ne porte alors que sur une couleur unie et ne se voit pas. Sous cette
-   limite, un court dégradé (12 px) la fond dans le contenu.
+   ne porte alors que sur une couleur unie et ne se voit pas. Sa couleur est
+   celle du fond de la page affichée (« caméléon »).
    Hauteur nulle hors iOS standalone : aucun effet sur desktop, navigateur ou
    Android (le dégradé ne recouvre jamais de contenu).
    z-index 45 : au-dessus de la carte, des contenus défilants et des en-têtes
@@ -56,12 +56,9 @@ body::before {
     left: 0;
     right: 0;
     height: 0;
-    background-image: linear-gradient(
-        to bottom,
-        var(--screen-edge-top, #f8fafc) 0,
-        var(--screen-edge-top, #f8fafc) var(--app-top-inset),
-        transparent 100%
-    );
+    /* Teinte unie « caméléon » (couleur du fond de la page), sans dégradé : un
+       fondu passerait lui-même sous le dépoli et paraîtrait flou. */
+    background-color: var(--screen-edge-top, #f8fafc);
     z-index: 45;
     pointer-events: none;
 }
@@ -69,7 +66,7 @@ body::before {
 @supports (-webkit-touch-callout: none) {
     @media (display-mode: standalone) {
         body::before {
-            height: calc(var(--app-top-inset) + 12px);
+            height: var(--app-top-inset);
         }
     }
 }
