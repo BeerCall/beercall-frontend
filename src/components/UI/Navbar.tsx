@@ -37,7 +37,8 @@ export default function Navbar({
             {/* BARRE DE NAVIGATION INFÉRIEURE */}
             <div
                 data-bottom-nav
-                className="h-[64px] bg-white border-t border-gray-100 px-8 flex justify-between items-center pt-1 pb-1 shadow-[0_-10px_40px_rgba(0,0,0,0.05)] relative z-50 pointer-events-auto touch-none overscroll-none">
+                // Pas de filet ni d'ombre : un court dégradé (before:) fond le fond gris de la page dans le blanc de la barre.
+                className="h-[64px] bg-white px-8 flex justify-between items-center pt-1 pb-1 relative z-50 pointer-events-auto touch-none overscroll-none before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-gradient-to-t before:from-white before:to-transparent before:content-['']">
                 <button
                     onClick={() => navigate('/connections')}
                     className="flex flex-col items-center min-w-11 min-h-11 justify-center text-gray-700 hover:text-amber-800"
