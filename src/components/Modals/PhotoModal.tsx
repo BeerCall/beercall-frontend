@@ -228,8 +228,14 @@ export default function PhotoModal({
                     initial={{opacity: 0}}
                     animate={{opacity: 1}}
                     exit={{opacity: 0}}
-                    className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center gap-3 p-4 pointer-events-auto overflow-y-auto"
-                    style={{paddingTop: 'calc(0px + env(safe-area-inset-top))'}}
+                    className="fixed inset-x-0 top-0 z-[9999] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center gap-3 px-4 pointer-events-auto overflow-y-auto"
+                    style={{
+                        // R10 — le voile couvre la bande sous l'indicateur
+                        // d'accueil que 100dvh n'atteint pas en PWA iOS.
+                        height: 'calc(100dvh + var(--app-screen-extra))',
+                        paddingTop: 'max(1rem, env(safe-area-inset-top))',
+                        paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+                    }}
                     onClick={onClose}
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}

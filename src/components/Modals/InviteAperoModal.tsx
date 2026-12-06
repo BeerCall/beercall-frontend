@@ -244,7 +244,15 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
     return createPortal(
         <AnimatePresence>
             {isOpen && (
-                <div className="fixed inset-0 z-[140] flex items-end sm:items-center justify-center">
+                <div
+                    className="fixed inset-x-0 top-0 z-[140] flex items-end sm:items-center justify-center"
+                    style={{
+                        // R10 — le voile et le fond de la feuille couvrent la
+                        // bande sous l'indicateur d'accueil que 100dvh
+                        // n'atteint pas en PWA iOS.
+                        height: 'calc(100dvh + var(--app-screen-extra))',
+                    }}
+                >
                     <motion.div
                         initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}}
                         className="absolute inset-0 bg-black/80 backdrop-blur-md"
@@ -256,7 +264,8 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
                         initial={{y: '100%'}} animate={{y: 0}} exit={{y: '100%'}}
                         transition={{type: 'spring', damping: 26, stiffness: 220}}
                         role="dialog" aria-modal="true" aria-labelledby="invite-apero-title"
-                        className="relative z-[141] w-full sm:max-w-md bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] p-6 shadow-2xl max-h-[85vh] flex flex-col"
+                        className="relative z-[141] w-full sm:max-w-md bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] px-6 pt-6 shadow-2xl max-h-[85vh] flex flex-col"
+                        style={{paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))'}}
                     >
                         <div className="flex items-center justify-between mb-4">
                             <h2 id="invite-apero-title" className="text-xl font-black text-gray-900 uppercase italic tracking-tight flex items-center gap-2">
