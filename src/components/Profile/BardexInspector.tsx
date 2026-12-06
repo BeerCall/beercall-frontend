@@ -350,7 +350,9 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
                 // Capture seulement au-delà du seuil : un appui simple doit
                 // laisser le `click` atteindre le bouton de retournement (F-2).
                 const tilt = tiltRef.current;
-                if (tilt) {
+                // Pour le tactile, la capture implicite et les écouteurs `window`
+                // suffisent ; on ne la déplace que pour la souris.
+                if (tilt && event.pointerType === 'mouse') {
                     try {
                         tilt.setPointerCapture(event.pointerId);
                         drag.captured = true;
@@ -435,7 +437,11 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
         resetTilt();
     };
 
-    const handleLostPointerCapture = () => {
+    // iOS capture implicitement le doigt sur le bouton enfant : quand la carte
+    // reprend la capture, le `lostpointercapture` du bouton remonte jusqu'ici et
+    // ne doit pas interrompre le glissé. Seule la perte de NOTRE capture compte.
+    const handleLostPointerCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.target !== event.currentTarget) return;
         if (dragRef.current?.captured) resetTilt();
     };
 
