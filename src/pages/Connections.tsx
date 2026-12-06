@@ -3,10 +3,13 @@ import {useRef} from 'react';
 import {ChevronLeft, Users, Trophy, ArrowRight} from 'lucide-react';
 import {AvatarImage} from '../components/Avatar/AvatarImage';
 import {useConnections} from '../hooks/useConnections';
+import {useScreenEdgeColors} from '../lib/screenEdgeColors';
 
 export default function Connections({active = true}: { active?: boolean }) {
     const navigate = useNavigate();
     const listRef = useRef<HTMLDivElement>(null);
+    // Page et liste sur le même fond clair : les deux bords sont #f8fafc.
+    useScreenEdgeColors({top: '#f8fafc', bottom: '#f8fafc'}, active);
 
     const {data: connections, isLoading} = useConnections(active);
 

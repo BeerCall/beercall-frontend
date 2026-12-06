@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { humanizeToken } from '../../lib/humanize';
+import { useScreenEdgeColors } from '../../lib/screenEdgeColors';
 
 const ICONS = [
     { id: 'beer', icon: <Beer /> },
@@ -24,6 +25,9 @@ export default function CreateSquadModal({ isOpen, onClose }: { isOpen: boolean,
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const submitting = useRef(false);
+    // Feuille blanche collée en bas : bande basse blanche. Le haut est un voile
+    // sombre déjà flouté par le backdrop : pas de bande opaque.
+    useScreenEdgeColors({top: 'transparent', bottom: '#ffffff'}, isOpen);
 
     const handleCreate = async () => {
         if (!name || submitting.current) return;

@@ -13,7 +13,7 @@ import type {BarRarity, BardexRevealOut} from '../../types/bardex';
 import {playSfx, unlockAudio} from '../../lib/bardexSfx';
 import {useBardexBarStats, useBardexCollection} from '../../hooks/useBardex';
 import {useFocusTrap} from '../../hooks/useFocusTrap';
-import {useScreenBottomColor} from '../../lib/screenBottomColor';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 import type {BardexRect} from '../../store/useBardexTransitionStore';
 
 interface BardexUnlockOverlayProps {
@@ -168,9 +168,9 @@ export default function BardexUnlockOverlay({reveal, onRevealed, onAddToBardex}:
     const {bar, reward_pills_awarded} = reveal;
     const prefersReducedMotion = usePrefersReducedMotion();
     const motion = !prefersReducedMotion;
-    // La bande basse (WebKit 313800) reste peinte en bleu nuit tant que
-    // l'overlay est ouvert.
-    useScreenBottomColor('#0B1120');
+    // L'overlay plein écran peint ses deux bords (WebKit 301994/313800) en
+    // bleu nuit tant qu'il est ouvert.
+    useScreenEdgeColors({top: '#0B1120', bottom: '#0B1120'});
 
     const [phase, setPhase] = useState<Phase>('sealed');
     const [shaking, setShaking] = useState(false);

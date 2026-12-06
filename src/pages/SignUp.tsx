@@ -13,10 +13,13 @@ import {useQuery} from '@tanstack/react-query';
 import {toast} from "../store/useToastStore.ts";
 import type {ShopItem} from "../hooks/useProfile.ts";
 import type {AvatarConfig} from '../types/avatar';
+import {useScreenEdgeColors} from '../lib/screenEdgeColors';
 
 export default function SignUp() {
     const navigate = useNavigate();
     const loginAction = useUserStore((state) => state.login);
+    // Fond clair en haut, pied de page blanc collé en bas.
+    useScreenEdgeColors({top: '#f8fafc', bottom: '#ffffff'});
     const [step, setStep] = useState<1 | 2>(1);
     const [isLoading, setIsLoading] = useState(false);
     const submitting = useRef(false);

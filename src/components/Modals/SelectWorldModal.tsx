@@ -34,6 +34,7 @@ import {
 import {countWorldLabels, expectedLabels, labelsSatisfied} from '../../perf/worldProbeMetrics';
 import {WORLD_PROBE_ENABLED} from '../../perf/worldProbeGate';
 import {WorldProbePanel} from 'virtual:world-probe';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 
 // 📸 IMPORT DE TA MODALE
 import PhotoModal from '../Modals/PhotoModal';
@@ -65,6 +66,9 @@ export default function SelectWorldModal({
     requestedTab,
 }: SelectWorldModalProps) {
     const dashboardActive = useDashboardActive();
+    // Feuille blanche qui descend jusqu'en bas : bande basse blanche. Le haut
+    // est un voile sombre déjà flouté par le backdrop : pas de bande opaque.
+    useScreenEdgeColors({top: 'transparent', bottom: '#ffffff'}, isOpen);
     const [activeTab, setActiveTab] = useState<WorldTab>('bar');
     const lastRequestedSeq = useRef(0);
 

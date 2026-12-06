@@ -4,7 +4,7 @@ import {X, Clock, CalendarClock, Info, Beer} from 'lucide-react';
 import {isAxiosError} from 'axios';
 import {useScheduledAperoMutations, type ScheduleAperoPayload} from '../../hooks/useScheduledAperoMutations';
 import BarCombobox from '../Bardex/BarCombobox';
-import {useScreenBottomColor} from '../../lib/screenBottomColor';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 import type {BarOut} from '../../types/bardex';
 
 import {toast} from '../../store/useToastStore';
@@ -29,8 +29,9 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
     const [aperoName, setAperoName] = useState('');
     const [scheduledFor, setScheduledFor] = useState('');
     const {scheduleApero} = useScheduledAperoMutations(squadId);
-    // La feuille blanche descend jusqu'en bas : la bande basse est blanche.
-    useScreenBottomColor('#ffffff', isOpen);
+    // La feuille blanche descend jusqu'en bas : bande basse blanche. Le haut
+    // est un voile sombre déjà flouté par le backdrop : pas de bande opaque.
+    useScreenEdgeColors({top: 'transparent', bottom: '#ffffff'}, isOpen);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const [keyboardInset, setKeyboardInset] = useState(0);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);

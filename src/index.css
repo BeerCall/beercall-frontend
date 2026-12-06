@@ -10,9 +10,10 @@ html, body {
     overflow: hidden;
     overscroll-behavior: none;
     /* Bug WebKit 313800 : la bande sous le viewport est peinte par <html>/
-       <body>. Couleur par défaut des pages claires ; le mécanisme
-       `useScreenBottomColor` la remplace selon la surface affichée en bas. */
-    background-color: #f8fafc;
+       <body>. Défaut = blanc (comportement d'avant, navbar blanche) ; le
+       mécanisme `useScreenEdgeColors` le remplace selon la surface affichée
+       en bas. */
+    background-color: var(--screen-edge-bottom, #ffffff);
 }
 
 body {
@@ -20,20 +21,32 @@ body {
 }
 
 /* iOS 27.2 (WebKit 301994) dépolit et floute ce qui passe sous la barre
-   d'état des PWA installées. Une bande unie de la couleur de la surface
-   affichée couvre cette zone : le flou d'une couleur unie ne se voit pas.
-   Hauteur 0 hors iOS standalone (safe-area nulle). */
+   d'état des PWA installées. La bande peinte ici est opaque sur toute la
+   safe-area : le flou ne porte que sur une couleur unie et ne se voit pas.
+   Sous la safe-area, un court dégradé (18 px) la fond dans le contenu.
+   `min(...)` annule la hauteur hors iOS standalone (safe-area nulle) : le
+   dégradé ne recouvre alors aucun contenu sur desktop. */
 body::before {
     content: "";
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: env(safe-area-inset-top, 0px);
-    background-color: var(--screen-edge-color, #f8fafc);
+    height: min(calc(env(safe-area-inset-top, 0px) + 18px), calc(env(safe-area-inset-top, 0px) * 2));
+    background-image: linear-gradient(
+        to bottom,
+        var(--screen-edge-top, #f8fafc) 0,
+        var(--screen-edge-top, #f8fafc) env(safe-area-inset-top, 0px),
+        transparent 100%
+    );
     z-index: 2147483647;
     pointer-events: none;
 }
+
+/* Pas de fondu bas : la bande hors viewport prend exactement la couleur de
+   l'élément collé en bas (navbar blanche du tableau de bord, pied de saisie
+   du chat, feuille blanche du profil…), donc la continuité est déjà assurée.
+   Un `body::after` recouvrirait le bas de la pinte du bouton central. */
 
 /* 🟩 NIVEAU 3 : L'APPLICATION REACT (Vert) */
 #root {

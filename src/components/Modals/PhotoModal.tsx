@@ -4,6 +4,7 @@ import {motion, AnimatePresence} from 'framer-motion';
 import {createPortal} from 'react-dom';
 import {Trash2} from 'lucide-react';
 import {usePhotoComments} from '../../hooks/usePhotoComments';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 
 export interface PhotoItem {
     url: string;
@@ -170,6 +171,9 @@ export default function PhotoModal({
 }: Props) {
     const items: PhotoItem[] = photoItems?.length ? photoItems : imageUrls.map((url) => ({url}));
     const currentItem = items[currentIndex];
+    // Visionneuse plein écran sur voile noir déjà flouté : pas de bande haute,
+    // bande basse noire (hors viewport, WebKit 313800).
+    useScreenEdgeColors({top: 'transparent', bottom: '#000000'}, Boolean(currentItem));
 
     // Sécurité pour le SSR (Next.js/Remix) pour s'assurer que 'document' existe
     if (typeof document === 'undefined') return null;

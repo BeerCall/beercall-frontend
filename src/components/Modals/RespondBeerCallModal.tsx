@@ -5,6 +5,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {api} from '../../lib/api';
 import {toast} from '../../store/useToastStore';
 import {useLocationStore} from '../../store/useLocationStore';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 
 // 🚀 NOUVELLE FONCTION : Compression + Correction EXIF Apple
 const processImageForBackend = (file: File): Promise<File> => {
@@ -90,6 +91,9 @@ export default function RespondBeerCallModal({
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
+    // Feuille blanche collée en bas : bande basse blanche. Le haut est un voile
+    // sombre déjà flouté par le backdrop : pas de bande opaque.
+    useScreenEdgeColors({top: 'transparent', bottom: '#ffffff'}, isOpen && beerCall !== null);
 
     // Reset la modale quand on la ferme ou qu'on l'ouvre
     useEffect(() => {

@@ -16,6 +16,7 @@ import { toast } from '../store/useToastStore';
 // Installe tôt l'écoute du toucher « Mondes » pour mesurer depuis le doigt.
 import '../worlds/firstOpenMeasurement';
 import { WorldPreparationBadge } from 'virtual:world-probe';
+import { useScreenEdgeColors } from '../lib/screenEdgeColors';
 
 const GameScreen = React.lazy(recoverableImport(() => import('./GameScreen'), 'GameScreen'));
 const CreateSquadModal = React.lazy(recoverableImport(() => import('../components/Modals/CreateSquadModal'), 'CreateSquadModal'));
@@ -76,21 +77,17 @@ export default function Dashboard() {
         return () => window.clearTimeout(timer);
     }, [squadDetails, dashboard.id, setIsWorldsModalOpen]);
 
-    // 8l-5 — sur iOS en PWA `black-translucent`, la zone sous l'indicateur
-    // d'accueil est peinte par <html>/<body> et reste blanche sinon. On ne la
-    // peint en sombre que pendant l'écran de jeu : le reste de l'app garde sa
-    // barre blanche.
-    React.useEffect(() => {
-        if (!dashboard.isGameScreenOpen) return;
-        const previousHtml = document.documentElement.style.backgroundColor;
-        const previousBody = document.body.style.backgroundColor;
-        document.documentElement.style.backgroundColor = '#030712';
-        document.body.style.backgroundColor = '#030712';
-        return () => {
-            document.documentElement.style.backgroundColor = previousHtml;
-            document.body.style.backgroundColor = previousBody;
-        };
-    }, [dashboard.isGameScreenOpen]);
+    // Bords des PWA iOS : la carte peint le haut (theme clair ou nuit), la
+    // navbar blanche le bas. Deux entrées distinctes : l'écran de jeu sombre
+    // garde le dessus pendant sa sortie animée, sans réordonner la pile.
+    useScreenEdgeColors(
+        {top: dashboard.isNightMode ? '#0e0e0e' : '#f8fafc', bottom: '#ffffff'},
+        routeActive,
+    );
+    useScreenEdgeColors(
+        {top: '#030712', bottom: '#030712'},
+        routeActive && dashboard.isGameScreenOpen,
+    );
 
     // 8i — toucher un avatar ferme les mondes puis ouvre sa fiche, comme le
     // faisait l'ancien BarWorld. Le Canvas persistant n'est pas démonté.

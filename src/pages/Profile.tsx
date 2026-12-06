@@ -17,6 +17,7 @@ import { FF_PERF_PANEL } from '../perf/perfPanelGate';
 import {motion, AnimatePresence} from 'framer-motion';
 import {toast} from "../store/useToastStore.ts";
 import type {AvatarConfig} from '../types/avatar';
+import {useScreenEdgeColors} from '../lib/screenEdgeColors';
 
 type ProfileView = 'vestiaire' | 'infos' | 'bardex';
 
@@ -25,6 +26,9 @@ export default function Profile() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const logout = useUserStore((state) => state.logout);
+
+    // Fond clair en haut, feuille de contenu blanche collée en bas.
+    useScreenEdgeColors({top: '#f8fafc', bottom: '#ffffff'});
 
     const isOwnProfile = !id || id === 'me';
     const profileId = isOwnProfile ? 'me' : id;

@@ -4,6 +4,7 @@ import {motion, AnimatePresence} from 'framer-motion';
 import {useQueryClient} from '@tanstack/react-query';
 import {useNavigate} from 'react-router-dom';
 import {api} from '../../lib/api';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 
 interface JoinSquadModalProps {
     isOpen: boolean;
@@ -17,6 +18,9 @@ export default function JoinSquadModal({isOpen, onClose}: JoinSquadModalProps) {
     const [code, setCode] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    // Feuille blanche collée en bas : bande basse blanche. Le haut est un voile
+    // sombre déjà flouté par le backdrop : pas de bande opaque.
+    useScreenEdgeColors({top: 'transparent', bottom: '#ffffff'}, isOpen);
 
     const handleJoin = async () => {
         if (!code) return;

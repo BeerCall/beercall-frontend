@@ -4,6 +4,7 @@ import {LogIn, User, Lock, ChevronRight} from 'lucide-react';
 import {useUserStore} from '../store/useUserStore';
 import {api} from '../lib/api';
 import {saveTokens} from '../lib/authTokens';
+import {useScreenEdgeColors} from '../lib/screenEdgeColors';
 
 // Interface pour la réponse OAuth2 standard + ton champ username personnalisé
 interface LoginResponse {
@@ -16,6 +17,8 @@ interface LoginResponse {
 export default function Login() {
     const navigate = useNavigate();
     const loginAction = useUserStore((state) => state.login);
+    // Page claire de bout en bout : les deux bords sont #f8fafc.
+    useScreenEdgeColors({top: '#f8fafc', bottom: '#f8fafc'});
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');

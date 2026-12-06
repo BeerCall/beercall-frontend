@@ -5,6 +5,7 @@ import {isAxiosError} from 'axios';
 import {Search, UserPlus, X} from 'lucide-react';
 import {useCreateInvitation, useInvitationCandidates} from '../../hooks/useAperoInvitations';
 import type {InvitationCandidate} from '../../types/aperoInvitations';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 
 interface Props {
     isOpen: boolean;
@@ -49,6 +50,9 @@ function candidatesError(error: unknown): string {
 }
 
 export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, fallbackFocusSelector}: Props) {
+    // Feuille blanche collée en bas : bande basse blanche. Le haut est un voile
+    // sombre déjà flouté par le backdrop : pas de bande opaque.
+    useScreenEdgeColors({top: 'transparent', bottom: '#ffffff'}, isOpen);
     const [rawQuery, setRawQuery] = useState('');
     const [query, setQuery] = useState('');
     const [feedback, setFeedback] = useState<string | null>(null);

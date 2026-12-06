@@ -17,6 +17,7 @@ import {LongPressTarget} from '../components/Reactions/LongPressTarget';
 import {ReactionBar} from '../components/Reactions/ReactionBar';
 import {ReactionPicker} from '../components/Reactions/ReactionPicker';
 import {countReactions, isStoredReactionId} from '../lib/reactions';
+import {useScreenEdgeColors} from '../lib/screenEdgeColors';
 
 // ⏱️ Formate un timestamp en heure (ex: 14:32)
 const formatTime = (ts: number) => {
@@ -130,6 +131,8 @@ function MessageBubble({message, isOwn, currentUserId, canReact, reacting, onRea
 }
 
 export default function ChatPage() {
+    // En-tête et pied de saisie blancs : les deux bords sont blancs.
+    useScreenEdgeColors({top: '#ffffff', bottom: '#ffffff'});
     const {id, squadId, beerCallId} = useParams();
     const navigate = useNavigate();
     const currentSquadId = squadId || id;

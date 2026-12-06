@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {motion} from 'framer-motion';
 import BardexCard from './BardexCard';
 import {useBardexTransitionStore, type BardexFlight} from '../../store/useBardexTransitionStore';
-import {useScreenBottomColor} from '../../lib/screenBottomColor';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 import type {BarRarity} from '../../types/bardex';
 
 /** Durée du vol, alignée sur la vitrine (transition douce, léger rebond). */
@@ -28,7 +28,7 @@ const RARITY_FRAME: Record<BarRarity, string> = {
 export default function BardexFlightLayer() {
     const flight = useBardexTransitionStore((state) => state.flight);
     // Le vol prolonge le bleu nuit de l'overlay jusqu'à son atterrissage.
-    useScreenBottomColor('#0B1120', flight !== null);
+    useScreenEdgeColors({top: '#0B1120', bottom: '#0B1120'}, flight !== null);
     if (!flight) return null;
     return createPortal(<FlightCard key={flight.bar.id} flight={flight}/>, document.body);
 }

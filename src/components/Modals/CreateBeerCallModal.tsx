@@ -11,7 +11,7 @@ import {useBars} from '../../hooks/useBardex';
 import {processBeerCallImage, ImagePreparationError} from '../../lib/processBeerCallImage';
 import {useLocationStore} from '../../store/useLocationStore';
 import BarCombobox from '../Bardex/BarCombobox';
-import {useScreenBottomColor} from '../../lib/screenBottomColor';
+import {useScreenEdgeColors} from '../../lib/screenEdgeColors';
 import type {BarOut} from '../../types/bardex';
 
 type SubmissionPhase = 'idle' | 'preparing' | 'uploading';
@@ -45,8 +45,9 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
     const sheetRef = useRef<HTMLDivElement>(null);
     const [sheetTop, setSheetTop] = useState(0);
 
-    // La feuille blanche descend jusqu'en bas : la bande basse est blanche.
-    useScreenBottomColor('#ffffff', photoFile !== null);
+    // La feuille blanche descend jusqu'en bas : bande basse blanche. Le haut
+    // est un voile sombre déjà flouté par le backdrop : pas de bande opaque.
+    useScreenEdgeColors({top: 'transparent', bottom: '#ffffff'}, photoFile !== null);
 
     const { status, rejectReason, trackingUnavailable, trackingPaused, resumeTracking } = useBeerCallJob(squadId, jobId);
     // Abonnement au fix courant : la perte de permission désactive le bouton
