@@ -99,11 +99,9 @@ test.describe('Bardex — capture immédiate, refus et marathon (E1, E2, E4)', (
         expect(capture.reward_pills_awarded).toBe(bar.reward_pills);
         expect(capture.trophies_awarded).toBe(80);
         expect(capture.revealed_at).not.toBeNull();
-        // Création : 50 capsules (le bonus « premier lieu » de +20 n'est jamais
-        // accordé : l'apéro est flushé avant apply_beer_call_creation_rewards,
-        // qui se retrouve donc lui-même comme previous_apero — anomalie
-        // préexistante hors Bardex, documentée dans le rapport CI), + reward du bar.
-        expect(state.capsules - initial.capsules).toBe(50 + bar.reward_pills);
+        // Création : 50 capsules + bonus « premier lieu » (+20, premier passage de
+        // cette squad dans ce bar) + reward du bar à la capture.
+        expect(state.capsules - initial.capsules).toBe(70 + bar.reward_pills);
         expect(state.jobs).toHaveLength(1);
         expect(state.jobs[0]).toMatchObject({status: 'SUCCEEDED', bar_id: bar.id});
 
@@ -208,8 +206,9 @@ test.describe('Bardex — capture immédiate, refus et marathon (E1, E2, E4)', (
 
         const after = userState(id);
         expect(after.captures).toHaveLength(0);
-        // Création sans lieu : 50 capsules (bonus +20 jamais accordé, cf. E1).
-        expect(after.capsules - initial.capsules).toBe(50);
+        // Création sans lieu : 50 capsules + bonus « premier lieu » (+20, premier
+        // apéro de cette squad sous ce nom).
+        expect(after.capsules - initial.capsules).toBe(70);
         expect(after.jobs).toHaveLength(1);
         expect(after.jobs[0].status).toBe('SUCCEEDED');
         expect(after.jobs[0].bar_id).toBeNull();
