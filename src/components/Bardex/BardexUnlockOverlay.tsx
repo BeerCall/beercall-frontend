@@ -499,7 +499,7 @@ export default function BardexUnlockOverlay({reveal, onRevealed, onAddToBardex}:
             <div
                 className="relative z-[25] mx-auto flex h-[100dvh] w-full max-w-md flex-col px-4"
                 style={{
-                    paddingTop: 'max(1rem, env(safe-area-inset-top))',
+                    paddingTop: 'max(1rem, var(--app-top-inset))',
                     paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
                 }}
             >

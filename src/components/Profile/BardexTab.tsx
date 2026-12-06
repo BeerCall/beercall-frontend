@@ -171,7 +171,7 @@ export default function BardexTab({userRef, isOwnProfile, tabsSelector}: BardexT
             aria-label={isOwnProfile ? 'Mon Bardex' : 'Son Bardex'}
             className="flex h-full flex-1 flex-col overflow-hidden"
         >
-            <div className="h-[50vh] w-full pt-[calc(112px+env(safe-area-inset-top))] pb-14 relative shrink-0">
+            <div className="h-[50vh] w-full pt-[calc(112px_+_var(--app-top-inset))] pb-14 relative shrink-0">
                 {tabsSelector}
                 <BardexInspector
                     card={selected}

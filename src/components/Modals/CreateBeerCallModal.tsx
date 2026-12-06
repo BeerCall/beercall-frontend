@@ -293,10 +293,10 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                             // elle s'arrête au bas du viewport, la bande basse
                             // (WebKit 313800) étant peinte en blanc par la couleur
                             // de fond déclarée.
-                            top: 'calc(env(safe-area-inset-top) + 8px)',
+                            top: 'calc(var(--app-top-inset) + 8px)',
                             height: keyboardInset > 0 && viewportHeight !== null
                                 ? `${Math.max(240, Math.round(viewportHeight - sheetTop))}px`
-                                : 'calc(100dvh - env(safe-area-inset-top) - 8px)',
+                                : 'calc(100dvh - var(--app-top-inset) - 8px)',
                             paddingTop: keyboardInset > 0 ? '0.75rem' : '1.5rem',
                             // Clavier ouvert : la safe-area est déjà au-dessus du
                             // clavier, on ne la compte pas deux fois (F11-3).

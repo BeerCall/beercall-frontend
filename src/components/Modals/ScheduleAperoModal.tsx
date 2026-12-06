@@ -126,10 +126,10 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                             // Mo2 — la feuille ne monte plus sous la barre d'état ;
                             // R9 — feuille plein écran, la zone centrale ne défile
                             // que si le clavier réduit fortement la hauteur.
-                            top: 'calc(env(safe-area-inset-top) + 8px)',
+                            top: 'calc(var(--app-top-inset) + 8px)',
                             height: keyboardInset > 0 && viewportHeight !== null
                                 ? `${Math.max(240, Math.round(viewportHeight - sheetTop))}px`
-                                : 'calc(100dvh - env(safe-area-inset-top) - 8px)',
+                                : 'calc(100dvh - var(--app-top-inset) - 8px)',
                             paddingTop: keyboardInset > 0 ? '0.75rem' : '1.5rem',
                             // Clavier ouvert : la safe-area est déjà au-dessus du
                             // clavier, on ne la compte pas deux fois (F11-3).

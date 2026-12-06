@@ -193,7 +193,7 @@ export default function Profile() {
             </AnimatePresence>
 
             <div
-                className="absolute top-[calc(0px+env(safe-area-inset-top))] left-0 right-0 z-20 px-4 py-3 flex justify-between items-start pointer-events-none">
+                className="absolute top-[var(--app-top-inset)] left-0 right-0 z-20 px-4 py-3 flex justify-between items-start pointer-events-none">
 
                 <button onClick={() => navigate(-1)} aria-label="Retour"
                         className="w-11 h-11 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-100 text-gray-700 pointer-events-auto hover:scale-105 active:scale-95 transition-all shrink-0">
@@ -245,7 +245,7 @@ export default function Profile() {
                     />
                 ) : (
                 <>
-                <div className="h-[50vh] w-full pt-[calc(112px+env(safe-area-inset-top))] pb-14 relative shrink-0">
+                <div className="h-[50vh] w-full pt-[calc(112px_+_var(--app-top-inset))] pb-14 relative shrink-0">
 
                     {/* Sélecteur segmenté : 3 sections pour soi, Trophées + Bardex pour autrui. */}
                     {tabsSelector}

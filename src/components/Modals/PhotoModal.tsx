@@ -234,7 +234,7 @@ export default function PhotoModal({
                     exit={{opacity: 0}}
                     className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center gap-3 px-4 pointer-events-auto overflow-y-auto"
                     style={{
-                        paddingTop: 'max(1rem, env(safe-area-inset-top))',
+                        paddingTop: 'max(1rem, var(--app-top-inset))',
                         paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
                     }}
                     onClick={onClose}

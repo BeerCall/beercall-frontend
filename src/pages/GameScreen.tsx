@@ -64,7 +64,7 @@ export default function GameScreen({aperoIdProp}: { aperoIdProp: string | null }
             <button
                 onClick={closeGameScreen}
                 aria-label="Fermer le jeu"
-                className="absolute top-[calc(15px+env(safe-area-inset-top))] left-6 z-[110] p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full border border-white/10 transition-all active:scale-90"
+                className="absolute top-[calc(15px_+_var(--app-top-inset))] left-6 z-[110] p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full border border-white/10 transition-all active:scale-90"
             >
                 <X size={24} className="text-white"/>
             </button>
@@ -77,7 +77,7 @@ export default function GameScreen({aperoIdProp}: { aperoIdProp: string | null }
             )}
 
             {/* HEADER : Infos de tour */}
-            <header className="p-6 pt-[calc(24px+env(safe-area-inset-top))] text-center shrink-0">
+            <header className="p-6 pt-[calc(24px_+_var(--app-top-inset))] text-center shrink-0">
                 <motion.div
                     key={`header-${gameState.turn_of}`}
                     initial={{opacity: 0, y: -10}}

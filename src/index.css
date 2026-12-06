@@ -4,6 +4,25 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Mesures iPhone 13 Pro Max (iOS 27.2.1, PWA `black-translucent`, échelle
+   2,159 px/pt, safe-area haute 47 pt) : le dépoli système (WebKit 301994,
+   « scroll edge effect ») couvre la safe-area haute PLUS ~20–25 pt en
+   dessous. On retient 24 px de marge : `--app-top-inset` vaut 71 px en PWA
+   iOS installée, et aucun texte, bouton ou carte ne doit être dessiné
+   au-dessus. Partout ailleurs (desktop, navigateur, Android), la variable
+   vaut simplement la safe-area : les positions d'origine sont conservées. */
+:root {
+    --app-top-inset: env(safe-area-inset-top, 0px);
+}
+
+@supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) {
+        :root {
+            --app-top-inset: calc(env(safe-area-inset-top, 0px) + 24px);
+        }
+    }
+}
+
 html, body {
     width: 100%;
     height: 100%;
@@ -21,29 +40,38 @@ body {
 }
 
 /* iOS 27.2 (WebKit 301994) dépolit et floute ce qui passe sous la barre
-   d'état des PWA installées. La bande peinte ici est opaque sur toute la
-   safe-area : le flou ne porte que sur une couleur unie et ne se voit pas.
-   Sous la safe-area, un court dégradé (12 px) la fond dans le contenu.
-   `min(...)` annule la hauteur hors iOS standalone (safe-area nulle) : le
-   dégradé ne recouvre alors aucun contenu sur desktop.
-   z-index 40 : au-dessus de la carte et des contenus qui défilent, mais sous
-   les éléments flottants (bandeaux et carte de squad z-50, modales, overlays,
-   toasts), qui restent nets. */
+   d'état des PWA installées. La bande peinte ici est opaque jusqu'à
+   `--app-top-inset` (safe-area + 24 px en PWA iOS, cf. plus haut) : le dépoli
+   ne porte alors que sur une couleur unie et ne se voit pas. Sous cette
+   limite, un court dégradé (12 px) la fond dans le contenu.
+   Hauteur nulle hors iOS standalone : aucun effet sur desktop, navigateur ou
+   Android (le dégradé ne recouvre jamais de contenu).
+   z-index 45 : au-dessus de la carte, des contenus défilants et des en-têtes
+   (z 0–20), mais sous la pile haute flottante et la navbar (z-50) ainsi que
+   sous les modales, overlays et toasts (z ≥ 100), qui restent nets. */
 body::before {
     content: "";
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: min(calc(env(safe-area-inset-top, 0px) + 12px), calc(env(safe-area-inset-top, 0px) * 2));
+    height: 0;
     background-image: linear-gradient(
         to bottom,
         var(--screen-edge-top, #f8fafc) 0,
-        var(--screen-edge-top, #f8fafc) env(safe-area-inset-top, 0px),
+        var(--screen-edge-top, #f8fafc) var(--app-top-inset),
         transparent 100%
     );
-    z-index: 40;
+    z-index: 45;
     pointer-events: none;
+}
+
+@supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) {
+        body::before {
+            height: calc(var(--app-top-inset) + 12px);
+        }
+    }
 }
 
 /* Pas de fondu bas : la bande hors viewport prend exactement la couleur de

@@ -11,7 +11,7 @@ export default function BigPintButton({variant = '3d'}: BigPintButtonProps) {
     const isOutline = variant === 'outline';
 
     return (
-        <svg width="85" height="95" viewBox="0 0 100 110" className="drop-shadow-2xl" aria-hidden="true">
+        <svg width="85" height="95" viewBox="0 0 100 110" className="drop-shadow-[0_-6px_12px_rgba(0,0,0,0.15)]" aria-hidden="true">
             <defs>
                 <linearGradient id="orangeGradPint" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#fb923c"/>

@@ -199,7 +199,7 @@ export default function ChatPage() {
              className="absolute inset-x-0 flex flex-col bg-[#f8fafc] overflow-hidden"
              style={{top: viewport.top, height: viewport.height}}>
             {/* 🧾 HEADER */}
-            <header className="pt-[calc(10px+env(safe-area-inset-top))] shrink-0 bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-3 shadow-sm z-10">
+            <header className="pt-[calc(10px_+_var(--app-top-inset))] shrink-0 bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-3 shadow-sm z-10">
                 <button
                     onClick={() => navigate(-1)}
                     aria-label="Retour"

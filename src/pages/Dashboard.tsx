@@ -150,7 +150,7 @@ export default function Dashboard() {
             {/* 🌍 2. LE RESTE DU DASHBOARD (Carte, timeline, modals...) */}
             <div className={`w-full h-full relative ${dashboard.isGameScreenOpen ? 'hidden' : ''}`}>
                 {/* PILE HAUTE : identité d'abord, bannière push ensuite, jamais superposées */}
-                <div className="absolute top-[calc(8px+env(safe-area-inset-top))] inset-x-0 px-4 z-50 flex flex-col items-center gap-2 pointer-events-none">
+                <div className="absolute top-[calc(8px_+_var(--app-top-inset))] inset-x-0 px-4 z-50 flex flex-col items-center gap-2 pointer-events-none">
                     {dashboard.id && (
                         <div data-dashboard-identity
                              className="pointer-events-auto w-fit max-w-[calc(100vw_-_32px)] bg-white text-gray-900 px-8 py-3 rounded-[2rem] shadow-xl border-2 flex flex-col items-center text-center gap-2 transition-all"

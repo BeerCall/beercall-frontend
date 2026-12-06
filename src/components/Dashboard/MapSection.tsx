@@ -424,7 +424,7 @@ export const MapSection: React.FC<MapSectionProps> = React.memo(({
         <MapContentsContext.Provider value={<>
             <div data-active={active} className="hidden" aria-hidden="true"/>
             {/* BOUTON RECENTRER / RELANCER LA LOCALISATION */}
-            <div className="absolute top-[calc(100px+env(safe-area-inset-top))] right-[20px] z-10">
+            <div className="absolute top-[calc(100px_+_var(--app-top-inset))] right-[20px] z-10">
                 <button onClick={handleLocateClick}
                         aria-label={hasLiveLocation ? 'Me recentrer' : 'Relancer la localisation'}
                         aria-describedby={hasLiveLocation ? undefined : 'geoloc-retry-hint'}
@@ -447,7 +447,7 @@ export const MapSection: React.FC<MapSectionProps> = React.memo(({
             </div>
 
             <NavigationControl position="top-right" style={{
-                marginTop: 'calc(135px + env(safe-area-inset-top))',
+                marginTop: 'calc(135px + var(--app-top-inset))',
                 marginRight: '20px'
             }}/>
 

@@ -9,7 +9,7 @@ export default function ToastContainer() {
 
     return (
         <div
-            className="fixed top-[calc(1.5rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-3 w-[90%] max-w-sm pointer-events-none">
+            className="fixed top-[max(1.5rem,var(--app-top-inset))] left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-3 w-[90%] max-w-sm pointer-events-none">
             <AnimatePresence mode="popLayout">
                 {toasts.map((toastItem) => {
                     const isError = toastItem.type === 'error';
