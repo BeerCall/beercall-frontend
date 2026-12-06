@@ -82,7 +82,10 @@ export default function Dashboard() {
     // garde le dessus pendant sa sortie animée, sans réordonner la pile.
     // Haut « caméléon » : teinte dominante mesurée de la carte positron (#e4e4e4)
     // ou du voile d'accueil blanc/70 quand aucune squad n'est ouverte (#f8f8f8).
-    const dashboardTop = dashboard.isNightMode ? '#0e0e0e' : dashboard.id ? '#e4e4e4' : '#f8f8f8';
+    // Nuit sans squad : voile blanc/70 sur la carte sombre, mesuré #b8b8b8 sur iPhone.
+    const dashboardTop = dashboard.id
+        ? (dashboard.isNightMode ? '#0e0e0e' : '#e4e4e4')
+        : (dashboard.isNightMode ? '#b8b8b8' : '#f8f8f8');
     useScreenEdgeColors({top: dashboardTop, bottom: '#ffffff'}, routeActive);
     useScreenEdgeColors(
         {top: '#030712', bottom: '#030712'},
