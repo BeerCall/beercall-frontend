@@ -125,10 +125,8 @@ test.describe('Bardex — capture immédiate, refus et marathon (E1, E2, E4)', (
         if (!box) throw new Error('Carte de l’inspecteur sans boîte');
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
-        // La carte est réduite par `scale` (≈93×132 px en CI) : un glissé de
-        // 64 px sortait de la carte, déclenchait `pointerleave` et remettait
-        // l'inclinaison à zéro. On reste dans la boîte réelle ; |rotateY| > 10°
-        // exige au moins ~19 px (rotateY = dx * 0.55).
+        // La carte est réduite par `scale` (≈93×132 px en CI) : glissé borné à
+        // la boîte réelle ; |rotateY| > 10° exige au moins ~19 px (rotateY = dx * 0.55).
         const dragX = Math.max(19, Math.min(24, box.width * 0.25));
         const dragY = Math.max(6, Math.min(12, box.height * 0.1));
         await page.mouse.move(
@@ -136,7 +134,9 @@ test.describe('Bardex — capture immédiate, refus et marathon (E1, E2, E4)', (
             box.y + box.height / 2 - dragY,
             {steps: 6},
         );
-        const tilt = page.locator('div.cursor-grab').first();
+        // Conteneur d'inclinaison = parent direct du bouton de la carte (la roue
+        // des squads du tableau de bord, restée montée, porte aussi `cursor-grab`).
+        const tilt = flip.locator('xpath=..');
         const rotateYDegrees = () => tilt.evaluate((element) => {
             const match = /rotateY\((-?[\d.]+)deg\)/.exec(element.style.transform);
             return match ? Math.abs(Number(match[1])) : 0;
