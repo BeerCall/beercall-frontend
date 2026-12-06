@@ -18,7 +18,10 @@
 @supports (-webkit-touch-callout: none) {
     @media (display-mode: standalone) {
         :root {
-            --app-top-inset: calc(env(safe-area-inset-top, 0px) + 24px);
+            /* Marge sous la barre d'état : 0 tant que la teinte opaque
+               (#ios-status-tint) supprime le dépoli ; à remonter à ~24px s'il
+               réapparaît. */
+            --app-top-inset: calc(env(safe-area-inset-top, 0px) + 0px);
         }
     }
 }
@@ -39,36 +42,21 @@ body {
     margin: 0;
 }
 
-/* iOS 27.2 (WebKit 301994) dépolit et floute ce qui passe sous la barre
-   d'état des PWA installées. La bande peinte ici est opaque jusqu'à
-   `--app-top-inset` (safe-area + 24 px en PWA iOS, cf. plus haut) : le dépoli
-   ne porte alors que sur une couleur unie et ne se voit pas. Sa couleur est
-   celle du fond de la page affichée (« caméléon »).
-   Hauteur nulle hors iOS standalone : aucun effet sur desktop, navigateur ou
-   Android (le dégradé ne recouvre jamais de contenu).
-   z-index 45 : au-dessus de la carte, des contenus défilants et des en-têtes
-   (z 0–20), mais sous la pile haute flottante et la navbar (z-50) ainsi que
-   sous les modales, overlays et toasts (z ≥ 100), qui restent nets. */
-body::before {
-    content: "";
+/* Teinte de la barre d'état (iOS 26+) : Safari/WebKit échantillonne la couleur
+   d'un VRAI élément `position: fixed` collé en haut pour rendre la barre
+   opaque de cette couleur ; sans un tel élément, la barre reste translucide
+   et dépolie (WebKit 301994). Un pseudo-élément n'est pas pris en compte.
+   Couleur = fond de la page affichée (« caméléon », `useScreenEdgeColors`).
+   Hauteur = safe-area : nulle hors iPhone, aucun effet ailleurs. */
+#ios-status-tint {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: 0;
-    /* Teinte unie « caméléon » (couleur du fond de la page), sans dégradé : un
-       fondu passerait lui-même sous le dépoli et paraîtrait flou. */
+    height: env(safe-area-inset-top, 0px);
     background-color: var(--screen-edge-top, #f8fafc);
     z-index: 45;
     pointer-events: none;
-}
-
-@supports (-webkit-touch-callout: none) {
-    @media (display-mode: standalone) {
-        body::before {
-            height: var(--app-top-inset);
-        }
-    }
 }
 
 /* Pas de fondu bas : la bande hors viewport prend exactement la couleur de
