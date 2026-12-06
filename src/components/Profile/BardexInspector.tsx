@@ -389,7 +389,9 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
 
     useEffect(() => {
         if (reduceMotion) return undefined;
-        const onPointerMove = (event: PointerEvent) => moveDrag(event);
+        // Relâchement perdu (souris sortie de la fenêtre) : le mouvement sans bouton termine le glissé.
+        const onPointerMove = (event: PointerEvent) =>
+            event.pointerType === 'mouse' && event.buttons === 0 ? endDrag(event) : moveDrag(event);
         const onPointerEnd = (event: PointerEvent) => endDrag(event);
         window.addEventListener('pointermove', onPointerMove, {passive: true});
         window.addEventListener('pointerup', onPointerEnd);

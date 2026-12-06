@@ -43,6 +43,7 @@ export interface ProfileAvatarSceneProps {
 
 /** Seuil horizontal (px) au-delà duquel le geste devient une rotation. */
 const HORIZONTAL_THRESHOLD_PX = 8;
+const RELEASE_IDLE_MS = 60;
 /** Sensibilité : ~1 tour complet pour 630 px de glissement. */
 const ROTATION_RADIANS_PER_PX = 0.01;
 /** Vitesse angulaire maximale transmise à l'inertie (rad/s). */
@@ -172,8 +173,8 @@ function AvatarRotationGroup({
             }
             state.pointerId = null;
             state.dragging = false;
-            // Pas d'inertie en mouvement réduit : la rotation s'arrête net.
-            if (reducedMotion.current) state.velocity = 0;
+            // Pas d'inertie en mouvement réduit, ni si le doigt s'est arrêté avant de relâcher.
+            if (reducedMotion.current || event.timeStamp - state.lastTime > RELEASE_IDLE_MS) state.velocity = 0;
         };
 
         canvas.addEventListener('pointerdown', onPointerDown);
