@@ -42,6 +42,23 @@ body {
     margin: 0;
 }
 
+/* Teinte de la barre d'état iOS 26/27 (recette de next-webkit-bar.vercel.app) :
+   Safari/WebKit échantillonne le fond d'un VRAI élément fixe collé en haut et
+   placé AU-DESSUS de tout calque fixe transparent ; un fond opaque donne une
+   barre unie de cette couleur, sans dépoli. Un élément transparent (ou découpé
+   au texte, ou sous un calque transparent) laisse le dépoli. Couleur =
+   « caméléon », fond de la page affichée (`useScreenEdgeColors`). */
+#ios-status-tint {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 11px;
+    z-index: 2147483647;
+    pointer-events: none;
+    background-color: var(--screen-edge-top, #f8fafc);
+}
+
 
 
 /* Pas de fondu bas : la bande hors viewport prend exactement la couleur de

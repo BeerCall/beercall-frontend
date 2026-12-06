@@ -90,8 +90,7 @@ export default defineConfig({
                 scope: '/',
                 theme_color: '#0F081C',
                 background_color: '#0F081C',
-                // Essai : `browser` comme antigravity.google.com (pas de dépoli iOS 27.2 chez eux).
-                display: 'browser',
+                display: 'standalone',
                 orientation: 'portrait',
                 icons: [
                     {

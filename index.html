@@ -12,14 +12,13 @@
     <meta name="theme-color" content="#0F081C"/>
 
     <meta name="apple-mobile-web-app-capable" content="yes"/>
-    <!-- Pas de `apple-mobile-web-app-status-bar-style` (comme antigravity.google.com) :
-         avec cette balise, quelle que soit sa valeur, iOS 27.2 dessine l'app sous
-         la barre d'état et la dépolit (WebKit 301994). -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
     <meta name="apple-mobile-web-app-title" content="BeerCall"/>
 
     <meta name="mobile-web-app-capable" content="yes"/>
 </head>
 <body>
+<div id="ios-status-tint" aria-hidden="true"></div>
 <div id="root"></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>
