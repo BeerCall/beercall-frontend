@@ -1,4 +1,4 @@
-import {useState, useEffect, useId, useRef, type FocusEvent} from 'react';
+import {useState, useEffect, useId, useRef} from 'react';
 import type {AxiosResponse} from 'axios';
 import {X, Send, Beer} from 'lucide-react';
 import {motion, AnimatePresence} from 'framer-motion';
@@ -14,20 +14,6 @@ import BarCombobox from '../Bardex/BarCombobox';
 import type {BarOut} from '../../types/bardex';
 
 type SubmissionPhase = 'idle' | 'preparing' | 'uploading';
-
-/**
- * Amène le champ qui reçoit le focus dans la zone défilante (le pied est dans
- * le flux, plus rien ne le recouvre). La combobox est calée en haut de la zone
- * pour laisser sa liste visible dessous ; les autres champs sont centrés.
- */
-function scrollFocusedFieldIntoView(event: FocusEvent<HTMLDivElement>) {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    const block = target.getAttribute('role') === 'combobox' ? 'start' : 'center';
-    requestAnimationFrame(() => {
-        target.scrollIntoView({block, inline: 'nearest'});
-    });
-}
 
 interface CreateBeerCallModalProps {
     squadId: string;
@@ -53,7 +39,6 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
     const [jobId, setJobId] = useState<string | null>(null);
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
     const handledJob = useRef<string | null>(null);
-    const panelRef = useRef<HTMLDivElement | null>(null);
     const [keyboardInset, setKeyboardInset] = useState(0);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);
 
@@ -155,8 +140,7 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
         }
     }, [photoFile]);
 
-    // Clavier iOS : remonte la feuille au-dessus du clavier (visualViewport)
-    // et recentre le champ actif quand la zone visible change.
+    // Clavier iOS : la feuille se réduit (visualViewport) au-dessus du clavier.
     useEffect(() => {
         const viewport = window.visualViewport;
         if (!viewport) return;
@@ -164,21 +148,11 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
             setViewportHeight(viewport.height);
             setKeyboardInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
         };
-        const handleResize = () => {
-            syncMetrics();
-            const active = document.activeElement;
-            if (active instanceof HTMLElement && panelRef.current?.contains(active)) {
-                const block = active.getAttribute('role') === 'combobox' ? 'start' : 'center';
-                requestAnimationFrame(() => {
-                    active.scrollIntoView({block, inline: 'nearest'});
-                });
-            }
-        };
         syncMetrics();
-        viewport.addEventListener('resize', handleResize);
+        viewport.addEventListener('resize', syncMetrics);
         viewport.addEventListener('scroll', syncMetrics);
         return () => {
-            viewport.removeEventListener('resize', handleResize);
+            viewport.removeEventListener('resize', syncMetrics);
             viewport.removeEventListener('scroll', syncMetrics);
         };
     }, []);
@@ -299,35 +273,40 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                         className="fixed inset-0 bg-black/80 backdrop-blur-md z-[100]"
                     />
                     <motion.div
-                        ref={panelRef}
                         initial={{y: "100%"}} animate={{y: 0}} exit={{y: "100%"}}
                         transition={{type: "spring", damping: 25, stiffness: 200}}
-                        className="fixed bottom-0 left-0 right-0 bg-white rounded-t-[3rem] p-8 z-[101] shadow-2xl flex flex-col max-h-[90vh]"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={scheduledApero ? "Démarrer l'Apéro" : "Valider l'Apéro"}
+                        className="fixed inset-x-0 top-[12px] z-[101] flex flex-col overflow-hidden rounded-t-[3rem] bg-white px-8 shadow-2xl"
                         style={{
-                            bottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+                            // R9 — une seule feuille, sans défilement : la photo
+                            // absorbe l'espace restant (flex-1 min-h-0).
+                            // R10 — la feuille descend jusqu'au bas de l'écran,
+                            // sous l'indicateur d'accueil que 100dvh n'atteint pas.
+                            height: keyboardInset > 0 && viewportHeight !== null
+                                ? `${Math.max(240, Math.round(viewportHeight - 12))}px`
+                                : 'calc(100dvh + var(--app-screen-extra) - 12px)',
+                            paddingTop: 'calc(env(safe-area-inset-top) + 1.5rem)',
                             // Clavier ouvert : la safe-area est déjà au-dessus du
                             // clavier, on ne la compte pas deux fois (F11-3).
-                            paddingBottom: keyboardInset > 0 ? undefined : 'calc(2rem + env(safe-area-inset-bottom))',
-                            maxHeight: viewportHeight !== null
-                                ? `min(90vh, ${Math.max(240, Math.round(viewportHeight - 12))}px)`
-                                : undefined,
+                            paddingBottom: keyboardInset > 0 ? '1.5rem' : 'calc(1.5rem + env(safe-area-inset-bottom))',
                         }}
                     >
-                        <div className="flex justify-between items-center mb-6">
+                        <div className="mb-3 flex shrink-0 justify-between items-center">
                             <h2 className="text-2xl font-black text-gray-900 uppercase italic tracking-tighter">
                                 {scheduledApero ? "Démarrer l'Apéro" : "Valider l'Apéro"}
                             </h2>
-                            <button onClick={onClose} className="p-2 bg-gray-100 rounded-full text-gray-400"><X
+                            <button onClick={onClose} className="p-2 bg-gray-100 rounded-full text-gray-400" aria-label="Fermer"><X
                                 size={20}/></button>
                         </div>
 
-                        <div
-                            className="min-h-0 flex-1 overflow-y-auto space-y-6"
-                            onFocus={scrollFocusedFieldIntoView}
-                        >
+                        {/* Aucun défilement : la photo se réduit, les champs et le
+                            bouton restent visibles sur un seul écran. */}
+                        <div className="flex min-h-0 flex-1 flex-col justify-between gap-3">
                             {/* APERÇU DE LA PHOTO */}
                             <div
-                                className="relative w-full aspect-[3/4] rounded-[2rem] overflow-hidden shadow-inner bg-gray-900">
+                                className="relative min-h-0 w-full flex-1 max-h-[52dvh] overflow-hidden rounded-[2rem] shadow-inner bg-gray-900">
                                 {previewUrl &&
                                     <img src={previewUrl} alt="Preview" className="w-full h-full object-cover"/>}
                                 <div
@@ -339,14 +318,14 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
 
                             {/* INFOS DU LIEU */}
                             {scheduledApero ? (
-                                <div className="space-y-3">
+                                <div className="shrink-0 space-y-2">
                                     <label
                                         htmlFor={aperoNameId}
                                         className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1">
                                         <Beer size={12}/> Nom de l'apéro <span className="text-red-500">*</span>
                                     </label>
                                     {scheduledBar && (
-                                        <div className="flex items-start gap-3 rounded-2xl bg-gray-50 p-4">
+                                        <div className="flex items-start gap-3 rounded-2xl bg-gray-50 p-3">
                                             {scheduledBar.thumb_url ? (
                                                 <img
                                                     src={scheduledBar.thumb_url}
@@ -381,19 +360,20 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                                         id={aperoNameId}
                                         type="text" placeholder="Ex : Afterwork du vendredi"
                                         value={scheduledApero.location_name} readOnly disabled
-                                        className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                                        className="w-full min-h-[44px] p-4 rounded-2xl bg-gray-50 border-4 border-transparent font-bold text-lg disabled:opacity-70 disabled:cursor-not-allowed"
                                     />
                                 </div>
                             ) : (
-                                <div className="space-y-6">
+                                <div className="shrink-0 space-y-3">
                                     <BarCombobox
                                         value={selectedBar}
                                         onChange={setSelectedBar}
                                         origin={liveLocation}
                                         label="Lieu (facultatif)"
                                         warnOutOfRange
+                                        listPlacement="up"
                                     />
-                                    <div className="space-y-2">
+                                    <div className="space-y-1">
                                         <label
                                             htmlFor={aperoNameId}
                                             className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 flex items-center gap-1">
@@ -407,16 +387,15 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                                             placeholder="Ex : Afterwork du vendredi"
                                             value={aperoName}
                                             onChange={(event) => setAperoName(event.target.value)}
-                                            className="w-full min-h-[44px] p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all"
+                                            className="w-full min-h-[44px] p-4 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-beer focus:outline-none font-bold text-lg transition-all"
                                         />
                                     </div>
                                 </div>
                             )}
                         </div>
 
-                        {/* Pied dans le flux : la zone défilante s'arrête au-dessus,
-                            plus rien n'est masqué sous le bouton (F11-1). */}
-                        <div className="shrink-0 pt-4">
+                        {/* Pied collé en bas, au-dessus de la safe-area. */}
+                        <div className="shrink-0 pt-3">
                             {trackingUnavailable && (
                                 <div role="status" className="mb-3 text-sm text-gray-900">
                                     Suivi indisponible : votre demande est conservée, son résultat reste inconnu.

@@ -112,32 +112,38 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                         ref={panelRef}
                         initial={{y: "100%"}} animate={{y: 0}} exit={{y: "100%"}}
                         transition={{type: "spring", damping: 25, stiffness: 200}}
-                        className="fixed bottom-0 left-0 right-0 bg-white rounded-t-[3rem] p-8 z-[121] shadow-2xl flex flex-col max-h-[90vh]"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Programmer l'Apéro"
+                        className="fixed inset-x-0 top-[12px] z-[121] flex flex-col overflow-hidden rounded-t-[3rem] bg-white px-8 shadow-2xl"
                         style={{
-                            bottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+                            // R9/R10 — feuille plein écran sous l'indicateur
+                            // d'accueil ; la zone centrale ne défile que si le
+                            // clavier réduit fortement la hauteur.
+                            height: keyboardInset > 0 && viewportHeight !== null
+                                ? `${Math.max(240, Math.round(viewportHeight - 12))}px`
+                                : 'calc(100dvh + var(--app-screen-extra) - 12px)',
+                            paddingTop: 'calc(env(safe-area-inset-top) + 1.5rem)',
                             // Clavier ouvert : la safe-area est déjà au-dessus du
                             // clavier, on ne la compte pas deux fois (F11-3).
-                            paddingBottom: keyboardInset > 0 ? undefined : 'calc(2rem + env(safe-area-inset-bottom))',
-                            maxHeight: viewportHeight !== null
-                                ? `min(90vh, ${Math.max(240, Math.round(viewportHeight - 12))}px)`
-                                : undefined,
+                            paddingBottom: keyboardInset > 0 ? '1.5rem' : 'calc(1.5rem + env(safe-area-inset-bottom))',
                         }}
                     >
-                        <div className="flex justify-between items-center mb-6">
+                        <div className="mb-3 flex justify-between items-center">
                             <h2 className="text-2xl font-black text-gray-900 uppercase italic tracking-tighter">
                                 Programmer l'Apéro
                             </h2>
-                            <button onClick={onClose} className="p-2 bg-gray-100 rounded-full text-gray-400 hover:bg-gray-200 transition-colors">
+                            <button onClick={onClose} className="p-2 bg-gray-100 rounded-full text-gray-400 hover:bg-gray-200 transition-colors" aria-label="Fermer">
                                 <X size={20}/>
                             </button>
                         </div>
 
                         <div
-                            className="min-h-0 flex-1 overflow-y-auto space-y-6"
+                            className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4 pr-1"
                             onFocus={scrollFocusedFieldIntoView}
                         >
                             {/* INFOS DU LIEU */}
-                            <div className="space-y-6">
+                            <div className="space-y-4">
                                 <BarCombobox
                                     value={selectedBar}
                                     onChange={setSelectedBar}
@@ -190,9 +196,8 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                             </div>
                         </div>
 
-                        {/* Pied dans le flux : la zone défilante s'arrête au-dessus,
-                            plus rien n'est masqué sous le bouton (F11-1). */}
-                        <div className="shrink-0 pt-4">
+                        {/* Pied collé en bas, au-dessus de la safe-area. */}
+                        <div className="shrink-0 pt-3">
                             <button 
                                 onClick={submit}
                                 disabled={scheduleApero.isPending || !isFormValid}

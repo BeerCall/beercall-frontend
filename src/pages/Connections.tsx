@@ -11,7 +11,7 @@ export default function Connections({active = true}: { active?: boolean }) {
     const {data: connections, isLoading} = useConnections(active);
 
     if (isLoading) return (
-        <div className="h-screen flex items-center justify-center bg-[#f8fafc]">
+        <div className="h-full min-h-0 flex items-center justify-center bg-[#f8fafc]">
             <div className="w-12 h-12 border-4 border-beer border-t-transparent rounded-full animate-spin"></div>
         </div>
     );

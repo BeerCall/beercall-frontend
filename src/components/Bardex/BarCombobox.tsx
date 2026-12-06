@@ -26,6 +26,12 @@ interface BarComboboxProps {
     city?: string;
     /** Avertit quand le bar sélectionné est hors de la zone de capture (> 500 m). */
     warnOutOfRange?: boolean;
+    /**
+     * Sens d'ouverture de la liste. `down` (défaut) la déploie sous le champ en
+     * surcouche des champs suivants ; `up` l'ouvre au-dessus du champ, dans
+     * l'espace libre (photo de la modale de création) — jamais sous le bouton.
+     */
+    listPlacement?: 'down' | 'up';
 }
 
 interface BarOption {
@@ -51,6 +57,7 @@ export default function BarCombobox({
     label = 'Lieu (facultatif)',
     city,
     warnOutOfRange = false,
+    listPlacement = 'down',
 }: BarComboboxProps) {
     const baseId = useId();
 
@@ -274,7 +281,9 @@ export default function BarCombobox({
                         role="listbox"
                         aria-label={`Bars disponibles (${label})`}
                         onMouseDown={(event) => event.preventDefault()}
-                        className="mt-2 max-h-72 overflow-y-auto rounded-2xl border-2 border-gray-100 bg-white shadow-xl divide-y divide-gray-50"
+                        className={`absolute left-0 right-0 z-30 max-h-[min(18rem,34dvh)] overflow-y-auto rounded-2xl border-2 border-gray-100 bg-white shadow-xl divide-y divide-gray-50 ${
+                            listPlacement === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
+                        }`}
                     >
                         {isLoading && (
                             <li role="presentation" className="px-4 py-3 text-sm text-gray-500">

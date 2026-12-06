@@ -50,7 +50,7 @@ const ProtectedRoute = ({ isAuthenticated, children, requireAuth = true }: { isA
 };
 
 const LoadingFallback = () => (
-    <div className="flex h-screen w-full items-center justify-center bg-gray-50">
+    <div className="flex h-full min-h-0 w-full items-center justify-center bg-gray-50">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-beer"></div>
     </div>
 );
