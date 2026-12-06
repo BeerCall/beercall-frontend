@@ -211,7 +211,7 @@ test.describe('Bardex — programmation, profil d’autrui et reduced-motion (E3
         await filters.getByRole('button', {name: 'Réinitialiser'}).click();
 
         // Quartier : un vrai quartier du catalogue, résultat compté depuis l'option.
-        const districtSelect = filters.locator('label:has-text("Quartier") select');
+        const districtSelect = filters.locator('label').filter({hasText: /^Quartier/}).locator('select');
         const districtOption = districtSelect.locator('option[value="Saint-Pierre"]');
         await expect(districtOption).toHaveCount(1);
         const districtCount = Number(
@@ -223,7 +223,7 @@ test.describe('Bardex — programmation, profil d’autrui et reduced-motion (E3
         await filters.getByRole('button', {name: 'Réinitialiser'}).click();
 
         // Type : valeur réelle du catalogue, résultat vérifié puis réinitialisé.
-        const typeSelect = filters.locator('label:has-text("Type de bar") select');
+        const typeSelect = filters.locator('label').filter({hasText: /^Type de bar/}).locator('select');
         const typeOption = typeSelect.locator('option[value="Pub"]');
         await expect(typeOption).toHaveCount(1);
         const typeCount = Number(
