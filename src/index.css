@@ -42,21 +42,29 @@ body {
     margin: 0;
 }
 
-/* Teinte de la barre d'état (iOS 26+) : Safari/WebKit échantillonne la couleur
-   d'un VRAI élément `position: fixed` collé en haut pour rendre la barre
-   opaque de cette couleur ; sans un tel élément, la barre reste translucide
-   et dépolie (WebKit 301994). Un pseudo-élément n'est pas pris en compte.
-   Couleur = fond de la page affichée (« caméléon », `useScreenEdgeColors`).
-   Hauteur = safe-area : nulle hors iPhone, aucun effet ailleurs. */
+/* iOS 27 (WebKit 301994) ajoute un dépoli progressif sous la barre d'état des
+   PWA installées. Contournement communautaire (r/PWA, « A quick workaround for
+   the iOS 27 PWA status bar ») : un VRAI élément fixe collé en haut, au-dessus
+   de tout, avec un fond « peint » mais découpé au texte (`background-clip:
+   text`) donc invisible. WebKit détecte un élément fixe au bord et n'applique
+   plus le dépoli ; le contenu (la carte) repasse net derrière l'heure.
+   Limité aux PWA installées. */
 #ios-status-tint {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: env(safe-area-inset-top, 0px);
-    background-color: var(--screen-edge-top, #f8fafc);
-    z-index: 45;
-    pointer-events: none;
+    display: none;
+}
+
+@media (display-mode: standalone) {
+    #ios-status-tint {
+        display: block;
+        position: fixed;
+        inset: 0 0 auto;
+        height: 11px;
+        z-index: 2147483647;
+        pointer-events: none;
+        background-color: var(--screen-edge-top, #ffffff);
+        -webkit-background-clip: text;
+        background-clip: text;
+    }
 }
 
 /* Pas de fondu bas : la bande hors viewport prend exactement la couleur de
