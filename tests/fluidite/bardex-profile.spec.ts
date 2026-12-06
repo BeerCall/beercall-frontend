@@ -135,7 +135,7 @@ test.describe('Bardex — programmation, profil d’autrui et reduced-motion (E3
         await expect(page.getByRole('region', {name: 'Mon Bardex'})).toBeVisible({timeout: 20_000});
         await searchCard(page, bar.name);
         const section = await selectLockedCard(page, bar.name, bar.dex_num);
-        await flipCard(section, bar.name);
+        await flipCard(section);
         await expect(section.getByText(starter, {exact: true})).toBeVisible();
         await expect(section.getByText(joiner, {exact: true})).toBeVisible();
         await expect(section.getByText('Anonyme', {exact: true})).toBeVisible();
@@ -211,7 +211,7 @@ test.describe('Bardex — programmation, profil d’autrui et reduced-motion (E3
         await filters.getByRole('button', {name: 'Réinitialiser'}).click();
 
         // Quartier : un vrai quartier du catalogue, résultat compté depuis l'option.
-        const districtSelect = filters.getByLabel('Quartier');
+        const districtSelect = filters.locator('label:has-text("Quartier") select');
         const districtOption = districtSelect.locator('option[value="Saint-Pierre"]');
         await expect(districtOption).toHaveCount(1);
         const districtCount = Number(
@@ -223,7 +223,7 @@ test.describe('Bardex — programmation, profil d’autrui et reduced-motion (E3
         await filters.getByRole('button', {name: 'Réinitialiser'}).click();
 
         // Type : valeur réelle du catalogue, résultat vérifié puis réinitialisé.
-        const typeSelect = filters.getByLabel('Type de bar');
+        const typeSelect = filters.locator('label:has-text("Type de bar") select');
         const typeOption = typeSelect.locator('option[value="Pub"]');
         await expect(typeOption).toHaveCount(1);
         const typeCount = Number(

@@ -738,10 +738,12 @@ export async function selectLockedCard(page: Page, name: string, dexNum: string)
     return section;
 }
 
-export async function flipCard(section: Locator, name: string): Promise<void> {
-    const button = section.getByRole('button', {name: `Afficher le verso de la carte ${name}`});
-    // La carte flotte en continu : un clic souris n'est jamais stable. Le focus
-    // clavier + Enter déclenche le même retournement et couvre l'accessibilité.
+export async function flipCard(section: Locator): Promise<void> {
+    // Le libellé accessible change après retournement : un locator par nom
+    // deviendrait insoluble et la retentative expirerait. `aria-pressed` reste
+    // stable et discrimine le verso.
+    const button = section.locator('button[aria-pressed]');
+    await expect(button).toHaveCount(1);
     await button.focus();
     await button.press('Enter');
     // Un glissement vient de poser une garde anti-clic de 350 ms : une première
