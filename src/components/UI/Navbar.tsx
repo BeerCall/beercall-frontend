@@ -38,8 +38,7 @@ export default function Navbar({
             <div
                 data-bottom-nav
                 // Pas de filet ni d'ombre : un court dégradé (before:) fond le fond gris de la page dans le blanc de la barre.
-                // La barre d'accueil iOS est sous la navbar (app plein écran) : la safe-area basse s'ajoute aux 64 px.
-                className="box-content h-[64px] bg-white px-8 flex justify-between items-center pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom,0px))] relative z-50 pointer-events-auto touch-none overscroll-none before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-gradient-to-t before:from-white before:to-transparent before:content-['']">
+                className="h-[64px] bg-white px-8 flex justify-between items-center pt-1 pb-1 relative z-50 pointer-events-auto touch-none overscroll-none before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-gradient-to-t before:from-white before:to-transparent before:content-['']">
                 <button
                     onClick={() => navigate('/connections')}
                     className="flex flex-col items-center min-w-11 min-h-11 justify-center text-gray-700 hover:text-amber-800"

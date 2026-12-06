@@ -21,7 +21,7 @@
             /* iOS 27.2 dépolit ~24 pt sous la safe-area quel que soit le style
                de barre d'état (testé : black-translucent, default, black,
                éléments fixes) : le contenu de premier plan est placé dessous. */
-            --app-top-inset: calc(env(safe-area-inset-top, 0px) + 24px);
+            --app-top-inset: env(safe-area-inset-top, 0px);
         }
     }
 }
