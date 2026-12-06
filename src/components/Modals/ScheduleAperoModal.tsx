@@ -4,6 +4,7 @@ import {X, Clock, CalendarClock, Info, Beer} from 'lucide-react';
 import {isAxiosError} from 'axios';
 import {useScheduledAperoMutations, type ScheduleAperoPayload} from '../../hooks/useScheduledAperoMutations';
 import BarCombobox from '../Bardex/BarCombobox';
+import {useScreenBottomColor} from '../../lib/screenBottomColor';
 import type {BarOut} from '../../types/bardex';
 
 import {toast} from '../../store/useToastStore';
@@ -28,9 +29,12 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
     const [aperoName, setAperoName] = useState('');
     const [scheduledFor, setScheduledFor] = useState('');
     const {scheduleApero} = useScheduledAperoMutations(squadId);
+    // La feuille blanche descend jusqu'en bas : la bande basse est blanche.
+    useScreenBottomColor('#ffffff', isOpen);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const [keyboardInset, setKeyboardInset] = useState(0);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+    const [sheetTop, setSheetTop] = useState(0);
 
     // Clavier iOS : remonte la feuille au-dessus du clavier (visualViewport)
     // et recentre le champ actif quand la zone visible change.
@@ -39,6 +43,7 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
         if (!viewport) return;
         const syncMetrics = () => {
             setViewportHeight(viewport.height);
+            setSheetTop(Math.max(0, Math.round(panelRef.current?.getBoundingClientRect().top ?? 0)));
             setKeyboardInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
         };
         const handleResize = () => {
@@ -115,18 +120,19 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                         role="dialog"
                         aria-modal="true"
                         aria-label="Programmer l'Apéro"
-                        className="fixed inset-x-0 top-[12px] z-[121] flex flex-col overflow-hidden rounded-t-[3rem] bg-white px-8 shadow-2xl"
+                        className="fixed inset-x-0 z-[121] flex flex-col overflow-hidden rounded-t-[3rem] bg-white px-8 shadow-2xl"
                         style={{
-                            // R9/R10 — feuille plein écran sous l'indicateur
-                            // d'accueil ; la zone centrale ne défile que si le
-                            // clavier réduit fortement la hauteur.
+                            // Mo2 — la feuille ne monte plus sous la barre d'état ;
+                            // R9 — feuille plein écran, la zone centrale ne défile
+                            // que si le clavier réduit fortement la hauteur.
+                            top: 'calc(env(safe-area-inset-top) + 8px)',
                             height: keyboardInset > 0 && viewportHeight !== null
-                                ? `${Math.max(240, Math.round(viewportHeight - 12))}px`
-                                : 'calc(100dvh + var(--app-screen-extra) - 12px)',
-                            paddingTop: 'calc(env(safe-area-inset-top) + 1.5rem)',
+                                ? `${Math.max(240, Math.round(viewportHeight - sheetTop))}px`
+                                : 'calc(100dvh - env(safe-area-inset-top) - 8px)',
+                            paddingTop: keyboardInset > 0 ? '0.75rem' : '1.5rem',
                             // Clavier ouvert : la safe-area est déjà au-dessus du
                             // clavier, on ne la compte pas deux fois (F11-3).
-                            paddingBottom: keyboardInset > 0 ? '1.5rem' : 'calc(1.5rem + env(safe-area-inset-bottom))',
+                            paddingBottom: keyboardInset > 0 ? '0.75rem' : 'calc(1.5rem + env(safe-area-inset-bottom))',
                         }}
                     >
                         <div className="mb-3 flex justify-between items-center">
@@ -185,25 +191,32 @@ export default function ScheduleAperoModal({isOpen, onClose, squadId, coordinate
                                 />
                             </div>
 
-                            {/* TEXTE INFORMATIF */}
-                            <div className="bg-gray-50 p-4 rounded-2xl border-2 border-gray-100 flex items-start gap-3">
-                                <div className="mt-0.5 text-beer">
-                                    <Info size={18} />
+                            {/* TEXTE INFORMATIF — masqué clavier ouvert (Mo3)
+                                pour laisser la place aux champs et au bouton. */}
+                            {keyboardInset === 0 && (
+                                <div className="bg-gray-50 p-4 rounded-2xl border-2 border-gray-100 flex items-start gap-3">
+                                    <div className="mt-0.5 text-beer">
+                                        <Info size={18} />
+                                    </div>
+                                    <p className="text-xs text-gray-500 font-bold leading-tight">
+                                        Le premier membre présent devra prendre une photo pour valider et démarrer officiellement l'apéro le jour J.
+                                    </p>
                                 </div>
-                                <p className="text-xs text-gray-500 font-bold leading-tight">
-                                    Le premier membre présent devra prendre une photo pour valider et démarrer officiellement l'apéro le jour J.
-                                </p>
-                            </div>
+                            )}
                         </div>
 
                         {/* Pied collé en bas, au-dessus de la safe-area. */}
-                        <div className="shrink-0 pt-3">
+                        <div className={`shrink-0 ${keyboardInset > 0 ? 'pt-2' : 'pt-3'}`}>
                             <button 
                                 onClick={submit}
                                 disabled={scheduleApero.isPending || !isFormValid}
-                                className="w-full bg-beer text-white p-6 rounded-[2.5rem] font-black text-xl shadow-xl shadow-beer/30 flex items-center justify-center gap-3 active:scale-95 transition-all disabled:opacity-50 disabled:grayscale"
+                                className={`w-full bg-beer text-white font-black shadow-xl shadow-beer/30 flex items-center justify-center active:scale-95 transition-all disabled:opacity-50 disabled:grayscale ${
+                                    keyboardInset > 0
+                                        ? 'gap-2 rounded-[1.75rem] p-3 text-base'
+                                        : 'gap-3 rounded-[2.5rem] p-6 text-xl'
+                                }`}
                             >
-                                {scheduleApero.isPending ? 'PROGRAMMATION...' : 'PROGRAMMER'} <CalendarClock size={24}/>
+                                {scheduleApero.isPending ? 'PROGRAMMATION...' : 'PROGRAMMER'} <CalendarClock size={keyboardInset > 0 ? 18 : 24}/>
                             </button>
                         </div>
                     </motion.div>

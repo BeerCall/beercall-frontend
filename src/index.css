@@ -4,29 +4,15 @@
 @tailwind components;
 @tailwind utilities;
 
-/* R10 — Hauteur de la bande que le viewport iOS laisse sous l'app.
-   En PWA installée (barre d'état `black-translucent`, `viewport-fit=cover`),
-   `100vh`/`100dvh` et les éléments `fixed` s'arrêtent au-dessus de la zone de
-   l'indicateur d'accueil : la bande restante est peinte par <html>/<body> et
-   apparaissait blanche sous toutes les pages (constat R10). Les captures
-   iPhone (1284×2778) mesurent cette bande à 141 px = 47 pt, soit exactement
-   `env(safe-area-inset-top)` (le viewport est décalé de la status bar).
-   La coque et les surfaces plein écran s'étendent de cette valeur. */
-:root {
-    --app-screen-extra: 0px;
-}
-
-@media (display-mode: standalone) {
-    :root {
-        --app-screen-extra: env(safe-area-inset-top);
-    }
-}
-
 html, body {
     width: 100%;
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
+    /* Bug WebKit 313800 : la bande sous le viewport est peinte par <html>/
+       <body>. Couleur par défaut des pages claires ; le mécanisme
+       `useScreenBottomColor` la remplace selon la surface affichée en bas. */
+    background-color: #f8fafc;
 }
 
 body {
@@ -41,8 +27,6 @@ body {
     min-height: 0;
     height: 100vh;
     height: 100dvh;
-    /* R10 — la coque couvre aussi la bande sous l'indicateur d'accueil. */
-    height: calc(100dvh + var(--app-screen-extra));
     overflow: hidden;
 }
 

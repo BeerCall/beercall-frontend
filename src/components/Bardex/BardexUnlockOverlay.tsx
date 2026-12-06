@@ -13,10 +13,16 @@ import type {BarRarity, BardexRevealOut} from '../../types/bardex';
 import {playSfx, unlockAudio} from '../../lib/bardexSfx';
 import {useBardexBarStats, useBardexCollection} from '../../hooks/useBardex';
 import {useFocusTrap} from '../../hooks/useFocusTrap';
+import {useScreenBottomColor} from '../../lib/screenBottomColor';
 import type {BardexRect} from '../../store/useBardexTransitionStore';
 
 interface BardexUnlockOverlayProps {
     reveal: BardexRevealOut;
+    /**
+     * La phase « révélée » est atteinte (sceau brisé) : la capture est marquée
+     * vue, même si l'utilisateur quitte sans toucher le bouton 🃏.
+     */
+    onRevealed: () => void;
     /**
      * Action « Ajouter à mon Bardex » : reçoit le rectangle courant de la carte
      * révélée (départ du vol vers l'inspecteur), puis l'hôte navigue.
@@ -129,11 +135,12 @@ function buildParticles(width: number, height: number, rarity: BarRarity): Parti
     return particles;
 }
 
-/** Compteur animé (vitrine `animateCounter`) : 0 → valeur sur 650 ms. */
-function CountUp({value, run}: {value: number; run: boolean}) {
-    const [display, setDisplay] = useState(0);
+/** Compteur animé (vitrine `animateCounter`) : 0 → valeur sur 650 ms.
+ *  En `prefers-reduced-motion`, la valeur est affichée directement. */
+function CountUp({value, run, animate}: {value: number; run: boolean; animate: boolean}) {
+    const [display, setDisplay] = useState(animate ? 0 : value);
     useEffect(() => {
-        if (!run) return undefined;
+        if (!run || !animate) return undefined;
         let frame = 0;
         const start = performance.now();
         const duration = 650;
@@ -145,7 +152,7 @@ function CountUp({value, run}: {value: number; run: boolean}) {
         };
         frame = window.requestAnimationFrame(step);
         return () => window.cancelAnimationFrame(frame);
-    }, [value, run]);
+    }, [value, run, animate]);
     return <>{display}</>;
 }
 
@@ -157,10 +164,13 @@ function CountUp({value, run}: {value: number; run: boolean}) {
  * Portée de la vitrine (`_bardex-sandbox/index.html`), adaptée au React :
  * particules canvas plafonnées, DPR ≤ 2, rAF coupé hors écran, reduced-motion.
  */
-export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnlockOverlayProps) {
+export default function BardexUnlockOverlay({reveal, onRevealed, onAddToBardex}: BardexUnlockOverlayProps) {
     const {bar, reward_pills_awarded} = reveal;
     const prefersReducedMotion = usePrefersReducedMotion();
     const motion = !prefersReducedMotion;
+    // La bande basse (WebKit 313800) reste peinte en bleu nuit tant que
+    // l'overlay est ouvert.
+    useScreenBottomColor('#0B1120');
 
     const [phase, setPhase] = useState<Phase>('sealed');
     const [shaking, setShaking] = useState(false);
@@ -200,6 +210,7 @@ export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnloc
     const rafRef = useRef<number | null>(null);
     const swipeStartX = useRef<number | null>(null);
     const openedRef = useRef(false);
+    const revealedNotifiedRef = useRef(false);
 
     const schedule = useCallback((callback: () => void, delay: number) => {
         const id = window.setTimeout(callback, delay);
@@ -293,6 +304,14 @@ export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnloc
         runParticles();
     }, [bar.rarity, runParticles]);
 
+    // Le sceau brisé suffit : la capture ne sera pas rejouée à la réouverture,
+    // même si l'utilisateur ferme l'app avant de toucher le bouton 🃏.
+    useEffect(() => {
+        if (phase !== 'revealed' || revealedNotifiedRef.current) return;
+        revealedNotifiedRef.current = true;
+        onRevealed();
+    }, [phase, onRevealed]);
+
     // Ménage absolu : timers et boucle rAF au démontage.
     useEffect(() => () => {
         timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -358,8 +377,16 @@ export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnloc
         if (leavingRef.current) return;
         const element = cardWrapRef.current;
         if (!element) return;
-        // Rectangle courant de la carte révélée : départ du vol vers l'inspecteur.
+        // Rectangle au repos de la carte révélée : l'animation d'apparition et
+        // l'inclinaison en cours fausseraient la mesure du départ du vol. Les
+        // styles sont restaurés juste après la lecture synchrone.
+        const prevAnimStyle = element.style.animation;
+        const prevTransformStyle = element.style.transform;
+        element.style.animation = 'none';
+        element.style.transform = 'rotateX(0deg) rotateY(0deg)';
         const rect = element.getBoundingClientRect();
+        element.style.animation = prevAnimStyle;
+        element.style.transform = prevTransformStyle;
         if (!rect.width || !rect.height) return;
         leavingRef.current = true;
         stopParticles();
@@ -426,8 +453,7 @@ export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnloc
             initial={false}
             animate={{opacity: leaving ? 0 : 1}}
             transition={{duration: motion ? 0.3 : 0.16, ease: 'easeOut'}}
-            style={{height: 'calc(100dvh + var(--app-screen-extra))'}}
-            className={`fixed inset-x-0 top-0 z-[200] w-full overflow-hidden bg-[#0B1120] text-white ${
+            className={`fixed inset-0 z-[200] w-full overflow-hidden bg-[#0B1120] text-white ${
                 shaking && motion ? 'animate-bardex-screen-shake' : ''
             }`}
         >
@@ -549,7 +575,7 @@ export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnloc
                                         }`}
                                     >
                                         <div className="text-xs font-black text-amber-300">
-                                            +<CountUp value={reward_pills_awarded} run={countsStarted}/> 💊
+                                            +<CountUp value={reward_pills_awarded} run={countsStarted} animate={motion}/> 💊
                                         </div>
                                         <div className="mt-0.5 text-[8px] font-bold uppercase text-slate-400">Capsules</div>
                                     </div>
@@ -559,7 +585,7 @@ export default function BardexUnlockOverlay({reveal, onAddToBardex}: BardexUnloc
                                         }`}
                                     >
                                         <div className="text-xs font-black text-white">
-                                            +<CountUp value={trophies} run={countsStarted}/> 🏆
+                                            +<CountUp value={trophies} run={countsStarted} animate={motion}/> 🏆
                                         </div>
                                         <div className="mt-0.5 text-[8px] font-bold uppercase text-slate-400">Trophées</div>
                                     </div>

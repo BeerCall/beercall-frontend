@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import {pushScreenBottomColor} from '../lib/screenBottomColor';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -21,6 +22,9 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
 
     override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
         console.error('[ErrorBoundary] erreur fatale interceptée', error, errorInfo);
+        // L'écran d'erreur est sombre : la bande basse (WebKit 313800) aussi.
+        // Aucune sortie prévue hors rechargement du document.
+        pushScreenBottomColor('root-error', '#0F081C');
     }
 
     override render(): ReactNode {

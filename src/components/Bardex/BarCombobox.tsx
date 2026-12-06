@@ -65,6 +65,10 @@ export default function BarCombobox({
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const previousActiveIndexRef = useRef<number | null>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    // Hauteur maximale de la liste calculée sur l'espace réellement visible
+    // (clavier compris), pour ne jamais passer sous le pied de la feuille (Mo3).
+    const [listMaxHeight, setListMaxHeight] = useState<number | null>(null);
 
     const {data: bars = [], isLoading, isError} = useBars(city);
 
@@ -200,6 +204,30 @@ export default function BarCombobox({
 
     const searchDisplayValue = isOpen ? query : value?.name ?? '';
 
+    useEffect(() => {
+        if (!isOpen) return;
+        const measure = () => {
+            const input = inputRef.current;
+            if (!input) return;
+            const rect = input.getBoundingClientRect();
+            const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+            const available = listPlacement === 'up'
+                ? rect.top - 8
+                : viewportHeight - rect.bottom - 8;
+            setListMaxHeight(Math.max(96, Math.min(288, Math.floor(available))));
+        };
+        measure();
+        const viewport = window.visualViewport;
+        window.addEventListener('resize', measure);
+        viewport?.addEventListener('resize', measure);
+        viewport?.addEventListener('scroll', measure);
+        return () => {
+            window.removeEventListener('resize', measure);
+            viewport?.removeEventListener('resize', measure);
+            viewport?.removeEventListener('scroll', measure);
+        };
+    }, [isOpen, listPlacement]);
+
     // Navigation clavier : ne défile que si l'option active change réellement.
     // À l'ouverture, c'est la modale qui amène le champ (un seul défilement,
     // pas de course input/liste, F11-2).
@@ -239,6 +267,7 @@ export default function BarCombobox({
                         className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
                     />
                     <input
+                        ref={inputRef}
                         id={`${baseId}-search`}
                         type="text"
                         role="combobox"
@@ -284,6 +313,7 @@ export default function BarCombobox({
                         className={`absolute left-0 right-0 z-30 max-h-[min(18rem,34dvh)] overflow-y-auto rounded-2xl border-2 border-gray-100 bg-white shadow-xl divide-y divide-gray-50 ${
                             listPlacement === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
                         }`}
+                        style={listMaxHeight !== null ? {maxHeight: `${listMaxHeight}px`} : undefined}
                     >
                         {isLoading && (
                             <li role="presentation" className="px-4 py-3 text-sm text-gray-500">

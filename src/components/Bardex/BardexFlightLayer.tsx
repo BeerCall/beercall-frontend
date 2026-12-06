@@ -1,8 +1,9 @@
 import {useCallback, useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {motion, useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import BardexCard from './BardexCard';
 import {useBardexTransitionStore, type BardexFlight} from '../../store/useBardexTransitionStore';
+import {useScreenBottomColor} from '../../lib/screenBottomColor';
 import type {BarRarity} from '../../types/bardex';
 
 /** Durée du vol, alignée sur la vitrine (transition douce, léger rebond). */
@@ -22,16 +23,17 @@ const RARITY_FRAME: Record<BarRarity, string> = {
  * Montée sous `BardexRevealHost` (donc dans `Layout`), elle survit à la
  * navigation : la carte révélée est copiée ici avant de rejoindre le rectangle
  * publié par l'inspecteur, puis fondue dans la scène. Repli en fondu si la cible
- * n'arrive pas ; `prefers-reduced-motion` coupe le vol.
+ * n'arrive pas. En `prefers-reduced-motion`, l'hôte ne démarre jamais le vol.
  */
 export default function BardexFlightLayer() {
     const flight = useBardexTransitionStore((state) => state.flight);
+    // Le vol prolonge le bleu nuit de l'overlay jusqu'à son atterrissage.
+    useScreenBottomColor('#0B1120', flight !== null);
     if (!flight) return null;
     return createPortal(<FlightCard key={flight.bar.id} flight={flight}/>, document.body);
 }
 
 function FlightCard({flight}: {flight: BardexFlight}) {
-    const reduceMotion = useReducedMotion() ?? false;
     const targetBarId = useBardexTransitionStore((state) => state.targetBarId);
     const targetRect = useBardexTransitionStore((state) => state.targetRect);
     const finish = useBardexTransitionStore((state) => state.finish);
@@ -39,30 +41,25 @@ function FlightCard({flight}: {flight: BardexFlight}) {
 
     const {bar, from} = flight;
     const hasTarget = targetBarId === bar.id && targetRect !== null;
-    const canFly = hasTarget && !timedOut && !reduceMotion;
+    const canFly = hasTarget && !timedOut;
 
     const handleDone = useCallback(() => finish(bar.id), [finish, bar.id]);
 
     // Repli : cible toujours absente au bout du délai → fondu sur place.
     useEffect(() => {
-        if (hasTarget || reduceMotion) return;
+        if (hasTarget) return;
         const timer = window.setTimeout(() => setTimedOut(true), TARGET_TIMEOUT_MS);
         return () => window.clearTimeout(timer);
-    }, [hasTarget, reduceMotion]);
-
-    // Mouvement réduit : aucune mesure de vol, fondu court vers le Bardex.
-    useEffect(() => {
-        if (!reduceMotion) return;
-        const timer = window.setTimeout(handleDone, 180);
-        return () => window.clearTimeout(timer);
-    }, [reduceMotion, handleDone]);
+    }, [hasTarget]);
 
     // Fin du vol (ou du fondu de repli) : on rend la main et on allume le halo.
+    // Une cible republiée (ResizeObserver) change `targetRect` : la minuterie de
+    // fin est alors relancée avec la trajectoire, pour ne jamais couper le vol.
     useEffect(() => {
         if (!canFly && !timedOut) return;
         const timer = window.setTimeout(handleDone, canFly ? FLY_MS : 240);
         return () => window.clearTimeout(timer);
-    }, [canFly, timedOut, handleDone]);
+    }, [canFly, timedOut, handleDone, targetRect]);
 
     const dx = hasTarget && targetRect ? targetRect.left - from.left : 0;
     const dy = hasTarget && targetRect ? targetRect.top - from.top : 0;

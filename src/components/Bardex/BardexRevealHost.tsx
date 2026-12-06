@@ -44,6 +44,16 @@ function BardexRevealHostInner() {
     const holdNext = useRef(false);
     const holdSawProfile = useRef(false);
     const holdSawHidden = useRef(false);
+    const closeTimerRef = useRef<number | null>(null);
+
+    // Un démontage avant la fin du fondu ne doit pas laisser de navigation ni
+    // d'acquittement en attente.
+    useEffect(() => () => {
+        if (closeTimerRef.current !== null) {
+            window.clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    }, []);
 
     // Un seul overlay à la fois ; jamais celui déjà en cours, et rien pendant le GameScreen.
     useEffect(() => {
@@ -76,11 +86,23 @@ function BardexRevealHostInner() {
         previousVisible.current = visible;
     }, [visible, refetch]);
 
-    const acknowledge = useCallback((reveal: BardexRevealOut) => {
+    // Marque la capture vue une seule fois, que ce soit à la révélation (sceau
+    // brisé) ou à l'ajout au Bardex (le bouton 🃏 garde le vol).
+    const markRevealedOnce = useCallback((reveal: BardexRevealOut) => {
+        if (handledRef.current.has(reveal.capture_id)) return;
         handledRef.current.add(reveal.capture_id);
         markRevealed.mutate(reveal.capture_id);
-        setActive(null);
     }, [markRevealed]);
+
+    const acknowledge = useCallback((reveal: BardexRevealOut) => {
+        markRevealedOnce(reveal);
+        setActive(null);
+    }, [markRevealedOnce]);
+
+    const handleRevealed = useCallback(() => {
+        if (!active) return;
+        markRevealedOnce(active);
+    }, [active, markRevealedOnce]);
 
     // R13 : la carte révélée devient un élément partagé. On pose le rectangle de
     // départ, on laisse l'overlay s'estomper, puis on navigue vers l'inspecteur
@@ -95,10 +117,14 @@ function BardexRevealHostInner() {
             holdSawHidden.current = false;
             const reduced = prefersReducedMotion();
             if (!reduced) transitionStart(reveal.bar, from);
-            window.setTimeout(() => {
+            // Attendre la fin du fondu de l'overlay (0,3 s ; 0,16 s en
+            // mouvement réduit) avant de le démonter : plus de coupure visible.
+            if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = window.setTimeout(() => {
+                closeTimerRef.current = null;
                 acknowledge(reveal);
                 navigate(`/profile?tab=bardex&card=${encodeURIComponent(cardId)}`);
-            }, reduced ? 140 : 220);
+            }, reduced ? 180 : 320);
         },
         [active, acknowledge, navigate, transitionStart],
     );
@@ -109,6 +135,7 @@ function BardexRevealHostInner() {
                 <BardexUnlockOverlay
                     key={active.capture_id}
                     reveal={active}
+                    onRevealed={handleRevealed}
                     onAddToBardex={handleAddToBardex}
                 />
             )}

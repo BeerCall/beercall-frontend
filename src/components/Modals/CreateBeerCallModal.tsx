@@ -11,6 +11,7 @@ import {useBars} from '../../hooks/useBardex';
 import {processBeerCallImage, ImagePreparationError} from '../../lib/processBeerCallImage';
 import {useLocationStore} from '../../store/useLocationStore';
 import BarCombobox from '../Bardex/BarCombobox';
+import {useScreenBottomColor} from '../../lib/screenBottomColor';
 import type {BarOut} from '../../types/bardex';
 
 type SubmissionPhase = 'idle' | 'preparing' | 'uploading';
@@ -41,6 +42,11 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
     const handledJob = useRef<string | null>(null);
     const [keyboardInset, setKeyboardInset] = useState(0);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+    const sheetRef = useRef<HTMLDivElement>(null);
+    const [sheetTop, setSheetTop] = useState(0);
+
+    // La feuille blanche descend jusqu'en bas : la bande basse est blanche.
+    useScreenBottomColor('#ffffff', photoFile !== null);
 
     const { status, rejectReason, trackingUnavailable, trackingPaused, resumeTracking } = useBeerCallJob(squadId, jobId);
     // Abonnement au fix courant : la perte de permission désactive le bouton
@@ -146,6 +152,7 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
         if (!viewport) return;
         const syncMetrics = () => {
             setViewportHeight(viewport.height);
+            setSheetTop(Math.max(0, Math.round(sheetRef.current?.getBoundingClientRect().top ?? 0)));
             setKeyboardInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
         };
         syncMetrics();
@@ -273,24 +280,26 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                         className="fixed inset-0 bg-black/80 backdrop-blur-md z-[100]"
                     />
                     <motion.div
+                        ref={sheetRef}
                         initial={{y: "100%"}} animate={{y: 0}} exit={{y: "100%"}}
                         transition={{type: "spring", damping: 25, stiffness: 200}}
                         role="dialog"
                         aria-modal="true"
                         aria-label={scheduledApero ? "Démarrer l'Apéro" : "Valider l'Apéro"}
-                        className="fixed inset-x-0 top-[12px] z-[101] flex flex-col overflow-hidden rounded-t-[3rem] bg-white px-8 shadow-2xl"
+                        className="fixed inset-x-0 z-[101] flex flex-col overflow-hidden rounded-t-[3rem] bg-white px-8 shadow-2xl"
                         style={{
-                            // R9 — une seule feuille, sans défilement : la photo
-                            // absorbe l'espace restant (flex-1 min-h-0).
-                            // R10 — la feuille descend jusqu'au bas de l'écran,
-                            // sous l'indicateur d'accueil que 100dvh n'atteint pas.
+                            // Mo2 — la feuille ne monte plus sous la barre d'état ;
+                            // elle s'arrête au bas du viewport, la bande basse
+                            // (WebKit 313800) étant peinte en blanc par la couleur
+                            // de fond déclarée.
+                            top: 'calc(env(safe-area-inset-top) + 8px)',
                             height: keyboardInset > 0 && viewportHeight !== null
-                                ? `${Math.max(240, Math.round(viewportHeight - 12))}px`
-                                : 'calc(100dvh + var(--app-screen-extra) - 12px)',
-                            paddingTop: 'calc(env(safe-area-inset-top) + 1.5rem)',
+                                ? `${Math.max(240, Math.round(viewportHeight - sheetTop))}px`
+                                : 'calc(100dvh - env(safe-area-inset-top) - 8px)',
+                            paddingTop: keyboardInset > 0 ? '0.75rem' : '1.5rem',
                             // Clavier ouvert : la safe-area est déjà au-dessus du
                             // clavier, on ne la compte pas deux fois (F11-3).
-                            paddingBottom: keyboardInset > 0 ? '1.5rem' : 'calc(1.5rem + env(safe-area-inset-bottom))',
+                            paddingBottom: keyboardInset > 0 ? '0.75rem' : 'calc(1.5rem + env(safe-area-inset-bottom))',
                         }}
                     >
                         <div className="mb-3 flex shrink-0 justify-between items-center">
@@ -304,17 +313,21 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                         {/* Aucun défilement : la photo se réduit, les champs et le
                             bouton restent visibles sur un seul écran. */}
                         <div className="flex min-h-0 flex-1 flex-col justify-between gap-3">
-                            {/* APERÇU DE LA PHOTO */}
-                            <div
-                                className="relative min-h-0 w-full flex-1 max-h-[52dvh] overflow-hidden rounded-[2rem] shadow-inner bg-gray-900">
-                                {previewUrl &&
-                                    <img src={previewUrl} alt="Preview" className="w-full h-full object-cover"/>}
+                            {/* APERÇU DE LA PHOTO — masqué clavier ouvert (Mo3) :
+                                l'espace libéré garde les champs et le bouton
+                                visibles sur un petit écran. */}
+                            {keyboardInset === 0 && (
                                 <div
-                                    className="absolute top-4 right-4 bg-black/50 backdrop-blur px-3 py-1 rounded-full border border-white/20">
-                                    <span
-                                        className="text-xs font-black text-white uppercase tracking-widest">Preuve 📸</span>
+                                    className="relative min-h-0 w-full flex-1 max-h-[52dvh] overflow-hidden rounded-[2rem] shadow-inner bg-gray-900">
+                                    {previewUrl &&
+                                        <img src={previewUrl} alt="Preview" className="w-full h-full object-cover"/>}
+                                    <div
+                                        className="absolute top-4 right-4 bg-black/50 backdrop-blur px-3 py-1 rounded-full border border-white/20">
+                                        <span
+                                            className="text-xs font-black text-white uppercase tracking-widest">Preuve 📸</span>
+                                    </div>
                                 </div>
-                            </div>
+                            )}
 
                             {/* INFOS DU LIEU */}
                             {scheduledApero ? (
@@ -395,7 +408,7 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                         </div>
 
                         {/* Pied collé en bas, au-dessus de la safe-area. */}
-                        <div className="shrink-0 pt-3">
+                        <div className={`shrink-0 ${keyboardInset > 0 ? 'pt-2' : 'pt-3'}`}>
                             {trackingUnavailable && (
                                 <div role="status" className="mb-3 text-sm text-gray-900">
                                     Suivi indisponible : votre demande est conservée, son résultat reste inconnu.
@@ -419,9 +432,13 @@ export default function CreateBeerCallModal({squadId, photoFile, location, sched
                             <button
                                 onClick={handleSubmit}
                                 disabled={isSubmitting || !isFormValid}
-                                className="w-full bg-beer text-white p-6 rounded-[2.5rem] font-black text-xl shadow-xl shadow-beer/30 flex items-center justify-center gap-3 active:scale-95 transition-all disabled:opacity-50 disabled:grayscale"
+                                className={`w-full bg-beer text-white font-black shadow-xl shadow-beer/30 flex items-center justify-center active:scale-95 transition-all disabled:opacity-50 disabled:grayscale ${
+                                    keyboardInset > 0
+                                        ? 'gap-2 rounded-[1.75rem] p-3 text-base'
+                                        : 'gap-3 rounded-[2.5rem] p-6 text-xl'
+                                }`}
                             >
-                                {getButtonLabel()} <Send size={24}/>
+                                {getButtonLabel()} <Send size={keyboardInset > 0 ? 18 : 24}/>
                             </button>
                         </div>
                     </motion.div>

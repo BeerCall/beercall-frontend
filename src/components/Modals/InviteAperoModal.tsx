@@ -244,15 +244,7 @@ export default function InviteAperoModal({isOpen, onClose, squadId, beerCallId, 
     return createPortal(
         <AnimatePresence>
             {isOpen && (
-                <div
-                    className="fixed inset-x-0 top-0 z-[140] flex items-end sm:items-center justify-center"
-                    style={{
-                        // R10 — le voile et le fond de la feuille couvrent la
-                        // bande sous l'indicateur d'accueil que 100dvh
-                        // n'atteint pas en PWA iOS.
-                        height: 'calc(100dvh + var(--app-screen-extra))',
-                    }}
-                >
+                <div className="fixed inset-0 z-[140] flex items-end sm:items-center justify-center">
                     <motion.div
                         initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}}
                         className="absolute inset-0 bg-black/80 backdrop-blur-md"

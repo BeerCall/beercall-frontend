@@ -13,6 +13,7 @@ import CameraCapture, {type CameraPayload} from '../components/Game/Sensors/Came
 import ImageDisplay, {type ImageDisplayPayload} from '../components/Game/Sensors/ImageDisplay';
 import CanvasDraw, {type CanvasDrawPayload} from '../components/Game/Sensors/CanvasDraw';
 import {useGameUIStore} from '../store/useGameUIStore';
+import {useScreenBottomColor} from '../lib/screenBottomColor';
 
 // 🚀 AJOUT DE LA PROP OPTIONNELLE 'aperoIdProp'
 export default function GameScreen({aperoIdProp}: { aperoIdProp: string | null }) {
@@ -25,6 +26,9 @@ export default function GameScreen({aperoIdProp}: { aperoIdProp: string | null }
     const {gameState, isLocked, isError, sendAction} = useGameEngine(aperoId);
 
     const closeGameScreen = useGameUIStore((state) => state.closeGameScreen);
+
+    // L'écran de jeu est sombre : la bande basse (WebKit 313800) aussi.
+    useScreenBottomColor('#030712');
 
     // ERREUR CRITIQUE
     if (isError) {

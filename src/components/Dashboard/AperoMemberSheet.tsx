@@ -113,12 +113,8 @@ export function AperoMemberSheet({calls, kindOf, onClose, onSelect, returnFocus}
     return createPortal(
         <div
             data-testid="apero-member-sheet-backdrop"
-            className="fixed inset-x-0 top-0 z-[120] flex items-end justify-center bg-slate-900/60 p-4"
-            style={{
-                // R10 — voile plein écran sous l'indicateur d'accueil iOS.
-                height: 'calc(100dvh + var(--app-screen-extra))',
-                paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
-            }}
+            className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-900/60 p-4"
+            style={{paddingBottom: 'max(1rem, env(safe-area-inset-bottom))'}}
             onClick={onClose}
         >
             <div

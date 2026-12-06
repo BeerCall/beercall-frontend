@@ -1,6 +1,6 @@
 import {memo, useEffect, useMemo, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode} from 'react';
-import {AlertCircle, RefreshCw, RotateCcw, Search, Trophy, X} from 'lucide-react';
+import {AlertCircle, RefreshCw, RotateCcw, Search, SlidersHorizontal, Trophy, X} from 'lucide-react';
 import type {
     BardexCardOut,
     BardexCityProgress,
@@ -90,6 +90,10 @@ export default function BardexPanel({
     const [type, setType] = useState('all');
     const [rarity, setRarity] = useState<BarRarity | 'all'>('all');
     const [status, setStatus] = useState<StatusFilter>('all');
+    // Les filtres avancés restent repliés : seule une bande compacte (titre,
+    // progression, recherche) est collante au-dessus de la grille (M1).
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const filtersRef = useRef<HTMLDivElement>(null);
 
     const cities = useMemo<BardexCityProgress[]>(() => collection?.cities ?? [], [collection]);
 
@@ -194,6 +198,13 @@ export default function BardexPanel({
         onFilteredIdsChange(filteredIds);
     }, [filteredIds, onFilteredIdsChange]);
 
+    // Ouverture des filtres depuis une grille déjà défilée : amener le panneau
+    // sous la bande collante (`scroll-padding-top` évite qu'elle le masque).
+    useEffect(() => {
+        if (!filtersOpen) return;
+        filtersRef.current?.scrollIntoView({block: 'nearest'});
+    }, [filtersOpen]);
+
     const resetFilters = () => {
         setQuery('');
         setDistrict('all');
@@ -217,6 +228,16 @@ export default function BardexPanel({
         rarity !== 'all' ||
         status !== 'all' ||
         selectedCity !== null;
+
+    // Badge du bouton « Filtres » : la recherche reste visible dans la bande,
+    // seuls les filtres repliés sont comptés.
+    const activeFilterCount = [
+        district !== 'all',
+        type !== 'all',
+        rarity !== 'all',
+        status !== 'all',
+        selectedCity !== null,
+    ].filter(Boolean).length;
 
     if (isLoading) {
         return (
@@ -261,9 +282,11 @@ export default function BardexPanel({
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto hide-scrollbar">
-                <div className="sticky top-0 z-10 bg-white px-5 pt-5 pb-3 shadow-[0_10px_18px_-16px_rgba(15,23,42,0.55)] sm:px-7 sm:pt-6">
-                    <div className="flex items-end justify-between gap-3">
+            {/* `scroll-padding-top` compense la bande collante pour le
+                `scrollIntoView` de la vignette mise en avant (M1). */}
+            <div className="min-h-0 flex-1 overflow-y-auto hide-scrollbar [scroll-padding-top:5.5rem]">
+                <div className="sticky top-0 z-20 bg-white px-5 pt-3 pb-2.5 shadow-[0_10px_18px_-16px_rgba(15,23,42,0.55)] sm:px-7">
+                    <div className="flex items-center justify-between gap-3">
                         <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.2em] text-gray-400">
                             <Trophy size={14}/>
                             {isOwnProfile ? 'Mon Bardex' : 'Son Bardex'}
@@ -279,7 +302,7 @@ export default function BardexPanel({
                         aria-valuemax={collection.total}
                         aria-valuenow={collection.captured}
                         aria-label={`Cartes capturées : ${collection.captured} sur ${collection.total}`}
-                        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-100"
+                        className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-100"
                     >
                         <div
                             className="h-full rounded-full bg-beer transition-[width] duration-500"
@@ -287,49 +310,8 @@ export default function BardexPanel({
                         />
                     </div>
 
-                    {showCityProgress && (
-                        <div className="mt-3 space-y-2">
-                            {cities.map((city) => (
-                                <div key={city.city} className="space-y-1">
-                                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest">
-                                        <span className="text-gray-500">{city.city}</span>
-                                        <span className="text-gray-700 tabular-nums">
-                                            {city.captured} / {city.total}
-                                        </span>
-                                    </div>
-                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
-                                        <div
-                                            className="h-full rounded-full bg-beer/70"
-                                            style={{width: `${percentOf(city.captured, city.total)}%`}}
-                                        />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-
-                    {cities.length > 1 && (
-                        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 hide-scrollbar">
-                            <CityFilterButton
-                                active={selectedCity === null}
-                                onClick={() => handleCityChange(null)}
-                            >
-                                Toutes
-                            </CityFilterButton>
-                            {cities.map((city) => (
-                                <CityFilterButton
-                                    key={city.city}
-                                    active={selectedCity === city.city}
-                                    onClick={() => handleCityChange(city.city)}
-                                >
-                                    {city.city}
-                                </CityFilterButton>
-                            ))}
-                        </div>
-                    )}
-
-                    <div className="mt-4 space-y-2.5">
-                        <div className="relative">
+                    <div className="mt-2 flex items-center gap-2">
+                        <div className="relative min-w-0 flex-1">
                             <Search
                                 size={14}
                                 aria-hidden="true"
@@ -341,7 +323,7 @@ export default function BardexPanel({
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder="Rechercher un bar, un quartier…"
                                 aria-label="Rechercher une carte"
-                                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2 pl-9 pr-9 text-xs font-bold text-gray-800 placeholder:text-gray-400 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer [&::-webkit-search-cancel-button]:hidden"
+                                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-1.5 pl-9 pr-9 text-xs font-bold text-gray-800 placeholder:text-gray-400 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer [&::-webkit-search-cancel-button]:hidden"
                             />
                             {query.length > 0 && (
                                 <button
@@ -354,8 +336,80 @@ export default function BardexPanel({
                                 </button>
                             )}
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((open) => !open)}
+                            aria-expanded={filtersOpen}
+                            aria-controls="bardex-filters"
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[10px] font-black uppercase tracking-wider transition-colors ${
+                                filtersOpen || activeFilterCount > 0
+                                    ? 'border-amber-300 bg-amber-50 text-beer'
+                                    : 'border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100'
+                            }`}
+                        >
+                            <SlidersHorizontal size={13} aria-hidden="true"/>
+                            Filtres
+                            {activeFilterCount > 0 && (
+                                <span className="rounded-full bg-beer px-1.5 py-0.5 text-[9px] leading-none text-white tabular-nums">
+                                    {activeFilterCount}
+                                </span>
+                            )}
+                        </button>
+                    </div>
+                </div>
 
-                        <div className="grid grid-cols-2 gap-2">
+                {/* Filtres avancés : repliés derrière le bouton « Filtres »,
+                    ils défilent avec la grille au lieu de rester collants. */}
+                {filtersOpen && (
+                    <div
+                        ref={filtersRef}
+                        id="bardex-filters"
+                        role="region"
+                        aria-label="Filtres du Bardex"
+                        className="border-b border-gray-100 bg-white px-5 pb-3 pt-2 sm:px-7"
+                    >
+                        {showCityProgress && (
+                            <div className="space-y-2">
+                                {cities.map((city) => (
+                                    <div key={city.city} className="space-y-1">
+                                        <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest">
+                                            <span className="text-gray-500">{city.city}</span>
+                                            <span className="text-gray-700 tabular-nums">
+                                                {city.captured} / {city.total}
+                                            </span>
+                                        </div>
+                                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
+                                            <div
+                                                className="h-full rounded-full bg-beer/70"
+                                                style={{width: `${percentOf(city.captured, city.total)}%`}}
+                                            />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {cities.length > 1 && (
+                            <div className="mt-3 flex gap-2 overflow-x-auto pb-1 hide-scrollbar">
+                                <CityFilterButton
+                                    active={selectedCity === null}
+                                    onClick={() => handleCityChange(null)}
+                                >
+                                    Toutes
+                                </CityFilterButton>
+                                {cities.map((city) => (
+                                    <CityFilterButton
+                                        key={city.city}
+                                        active={selectedCity === city.city}
+                                        onClick={() => handleCityChange(city.city)}
+                                    >
+                                        {city.city}
+                                    </CityFilterButton>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="mt-3 grid grid-cols-2 gap-2">
                             <label className="min-w-0">
                                 <span className="sr-only">Quartier</span>
                                 <select
@@ -388,7 +442,7 @@ export default function BardexPanel({
                             </label>
                         </div>
 
-                        <div className="flex gap-1.5 overflow-x-auto pb-0.5 hide-scrollbar">
+                        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5 hide-scrollbar">
                             <RarityChip
                                 active={rarity === 'all'}
                                 onClick={() => setRarity('all')}
@@ -407,7 +461,7 @@ export default function BardexPanel({
                             ))}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="mt-3 flex items-center gap-2">
                             <div className="flex flex-1 rounded-full bg-gray-100 p-1">
                                 <StatusButton
                                     active={status === 'all'}
@@ -430,7 +484,7 @@ export default function BardexPanel({
                             </div>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="mt-3 flex items-center justify-between gap-2">
                             <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">
                                 {resultLabel}
                             </span>
@@ -445,7 +499,7 @@ export default function BardexPanel({
                             </button>
                         </div>
                     </div>
-                </div>
+                )}
 
                 <div className="px-5 pb-10 pt-4 sm:px-7">
                     {filteredCards.length === 0 ? (
