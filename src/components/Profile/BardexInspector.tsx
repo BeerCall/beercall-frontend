@@ -1,4 +1,4 @@
-import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {PointerEvent as ReactPointerEvent} from 'react';
 import {useReducedMotion} from 'framer-motion';
 import {useBardexBarStats} from '../../hooks/useBardex';
@@ -82,11 +82,12 @@ const CARD_HEIGHT = 248;
 const CARD_MIN_SCALE = 0.4;
 const CARD_MAX_SCALE = 1.6;
 /**
- * Marge réservée autour de la carte pour son flottement (translate -5 px) et
- * son ombre portée (12 px) : la carte ne passe jamais sous la barre d'onglets.
+ * Marge réservée autour de la carte pour son flottement (translate -5 px), son
+ * ombre portée (12 px) et la projection des coins à l'inclinaison maximale
+ * (≈ 19 px) : la carte ne passe jamais sous la barre d'onglets.
  */
 const CARD_H_MARGIN = 8;
-const CARD_V_MARGIN = 44;
+const CARD_V_MARGIN = 64;
 /** Seuil au-delà duquel un appui devient un glissement (capture du pointeur). */
 const DRAG_THRESHOLD = 8;
 
@@ -192,6 +193,7 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
     const tiltRef = useRef<HTMLDivElement>(null);
     const holoRef = useRef<HTMLDivElement>(null);
     const prismRef = useRef<HTMLDivElement>(null);
+    const backHoloRef = useRef<HTMLDivElement>(null);
     const shadowRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<DragState | null>(null);
     const suppressClickRef = useRef(false);
@@ -288,36 +290,121 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
         };
     }, []);
 
-    const applyTilt = (rotateX: number, rotateY: number, resetting = false) => {
-        const tilt = tiltRef.current;
-        if (tilt) {
-            tilt.style.transition = resetting
-                ? 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)'
-                : 'transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1)';
-            tilt.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-        }
-        if (shadowRef.current) {
-            const shiftX = -rotateY * 0.65;
-            const scale = 1 - Math.abs(rotateX) * 0.004;
-            shadowRef.current.style.transform = `translateX(${shiftX}px) scale(${scale})`;
-        }
-        const mx = clamp(50 + rotateY * 1.8, 0, 100);
-        const my = clamp(50 - rotateX * 1.8, 0, 100);
-        for (const ref of [holoRef, prismRef]) {
-            ref.current?.style.setProperty('--bardex-mx', `${mx}%`);
-            ref.current?.style.setProperty('--bardex-my', `${my}%`);
-        }
-    };
+    const applyTilt = useCallback(
+        (rotateX: number, rotateY: number, resetting = false) => {
+            const tilt = tiltRef.current;
+            if (tilt) {
+                tilt.style.transition = resetting
+                    ? 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)'
+                    : 'transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1)';
+                tilt.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+            }
+            // Ombre au sol et reflets : formules de la vitrine (`apply3DTransform`).
+            if (shadowRef.current) {
+                const shiftX = -rotateY * 0.65;
+                const scale = 1 - Math.abs(rotateX) * 0.004;
+                shadowRef.current.style.transform = `translateX(${shiftX}px) scale(${scale})`;
+            }
+            const mx = clamp(50 + rotateY * 1.8, 0, 100);
+            const my = clamp(50 - rotateX * 1.8, 0, 100);
+            const foilAngle = 115 + rotateY * 1.4;
+            const intensity = Math.min(0.86, 0.32 + (Math.abs(rotateX) + Math.abs(rotateY)) * 0.015);
+            if (holoRef.current) {
+                holoRef.current.style.setProperty('--bardex-mx', `${mx}%`);
+                holoRef.current.style.setProperty('--bardex-my', `${my}%`);
+                // La carte non capturée garde un reflet plus discret.
+                holoRef.current.style.opacity = String(card.captured ? intensity : intensity * 0.62);
+            }
+            if (prismRef.current) {
+                prismRef.current.style.setProperty('--bardex-mx', `${mx}%`);
+                prismRef.current.style.setProperty('--bardex-my', `${my}%`);
+                prismRef.current.style.setProperty('--bardex-foil-angle', `${foilAngle}deg`);
+                prismRef.current.style.opacity = String(Math.min(0.66, intensity * 0.76));
+            }
+            if (backHoloRef.current) {
+                backHoloRef.current.style.setProperty('--bardex-mx', `${100 - mx}%`);
+                backHoloRef.current.style.setProperty('--bardex-my', `${my}%`);
+            }
+        },
+        [card.captured],
+    );
 
-    const resetTilt = () => {
+    // Retour élastique au repos et reprise du flottement (vitrine `resetTilt`).
+    const resetTilt = useCallback(() => {
         dragRef.current = null;
         if (!reduceMotion) tiltRef.current?.classList.add('bardex-card-float');
         applyTilt(0, 0, true);
-    };
+    }, [applyTilt, reduceMotion]);
+
+    // Glissé : la rotation suit le déplacement depuis le point d'appui, y
+    // compris hors de la carte grâce aux écouteurs `window` posés plus bas.
+    const moveDrag = useCallback(
+        (event: PointerEvent) => {
+            if (reduceMotion) return;
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            const dx = event.clientX - drag.startX;
+            const dy = event.clientY - drag.startY;
+            if (!drag.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+                drag.moved = true;
+                // Capture seulement au-delà du seuil : un appui simple doit
+                // laisser le `click` atteindre le bouton de retournement (F-2).
+                const tilt = tiltRef.current;
+                if (tilt) {
+                    try {
+                        tilt.setPointerCapture(event.pointerId);
+                        drag.captured = true;
+                    } catch {
+                        // Le pointeur a pu être relâché entre le move et la capture.
+                    }
+                }
+            }
+            applyTilt(clamp(-dy * 0.45, -35, 35), clamp(dx * 0.55, -52, 52));
+        },
+        [applyTilt, reduceMotion],
+    );
+
+    const endDrag = useCallback(
+        (event: PointerEvent) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            const wasDrag = drag.moved;
+            const tilt = tiltRef.current;
+            drag.captured = false;
+            if (tilt?.hasPointerCapture(drag.pointerId)) {
+                tilt.releasePointerCapture(drag.pointerId);
+            }
+            resetTilt();
+            if (!wasDrag) return;
+            // Un glissement ne doit pas déclencher le retournement au relâchement.
+            suppressClickRef.current = true;
+            if (suppressTimerRef.current !== null) clearTimeout(suppressTimerRef.current);
+            suppressTimerRef.current = setTimeout(() => {
+                suppressClickRef.current = false;
+                suppressTimerRef.current = null;
+            }, 350);
+        },
+        [resetTilt],
+    );
+
+    useEffect(() => {
+        if (reduceMotion) return undefined;
+        const onPointerMove = (event: PointerEvent) => moveDrag(event);
+        const onPointerEnd = (event: PointerEvent) => endDrag(event);
+        window.addEventListener('pointermove', onPointerMove, {passive: true});
+        window.addEventListener('pointerup', onPointerEnd);
+        window.addEventListener('pointercancel', onPointerEnd);
+        return () => {
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerEnd);
+            window.removeEventListener('pointercancel', onPointerEnd);
+        };
+    }, [endDrag, moveDrag, reduceMotion]);
 
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (reduceMotion) return;
         if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (dragRef.current) return;
         // Le flottement est suspendu tant que le doigt est posé (vitrine).
         tiltRef.current?.classList.remove('bardex-card-float');
         dragRef.current = {
@@ -329,40 +416,25 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
         };
     };
 
+    // Survol souris (desktop) : inclinaison légère sans appui (vitrine
+    // `attachCard3DEvents`).
     const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-        const drag = dragRef.current;
-        if (reduceMotion || !drag || drag.pointerId !== event.pointerId) return;
-        const dx = event.clientX - drag.startX;
-        const dy = event.clientY - drag.startY;
-        if (!drag.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
-            drag.moved = true;
-            // Capture seulement au-delà du seuil : un appui simple doit laisser
-            // le `click` atteindre le bouton de retournement (Chromium/F-2).
-            try {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                drag.captured = true;
-            } catch {
-                // Le pointeur a pu être relâché entre le move et la capture.
-            }
-        }
-        applyTilt(clamp(-dy * 0.45, -35, 35), clamp(dx * 0.55, -52, 52));
+        if (reduceMotion || dragRef.current || event.pointerType !== 'mouse') return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const px = (event.clientX - rect.left) / rect.width - 0.5;
+        const py = (event.clientY - rect.top) / rect.height - 0.5;
+        tiltRef.current?.classList.remove('bardex-card-float');
+        applyTilt(clamp(-py * 30, -20, 20), clamp(px * 36, -24, 24));
     };
 
-    const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
-        const drag = dragRef.current;
-        const wasDrag = drag?.moved ?? false;
-        if (drag?.captured && event.currentTarget.hasPointerCapture(event.pointerId)) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-        }
+    const handlePointerLeave = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== 'mouse' || dragRef.current) return;
         resetTilt();
-        if (!wasDrag) return;
-        // Un glissement ne doit pas déclencher le retournement au relâchement.
-        suppressClickRef.current = true;
-        if (suppressTimerRef.current !== null) clearTimeout(suppressTimerRef.current);
-        suppressTimerRef.current = setTimeout(() => {
-            suppressClickRef.current = false;
-            suppressTimerRef.current = null;
-        }, 350);
+    };
+
+    const handleLostPointerCapture = () => {
+        if (dragRef.current?.captured) resetTilt();
     };
 
     const toggleFlip = () => {
@@ -523,7 +595,7 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
                     <PodiumList podium={podium} isLoading={statsLoading} isError={statsError}/>
                 </div>
 
-                <div aria-hidden="true" className="bardex-holo z-20 rounded-[15px]" style={{opacity: 0.22}}/>
+                <div aria-hidden="true" className="bardex-holo z-20 rounded-[15px]" ref={backHoloRef} style={{opacity: 0.22}}/>
             </div>
         </div>
     );
@@ -553,13 +625,12 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
                     >
                         <div
                             ref={tiltRef}
-                            className={`relative h-full w-full touch-none select-none ${reduceMotion ? '' : 'bardex-card-float'}`}
+                            className={`relative h-full w-full cursor-grab touch-none select-none active:cursor-grabbing ${reduceMotion ? '' : 'bardex-card-float'}`}
                             style={{transformStyle: 'preserve-3d'}}
                             onPointerDown={handlePointerDown}
                             onPointerMove={handlePointerMove}
-                            onPointerUp={handlePointerEnd}
-                            onPointerCancel={resetTilt}
-                            onLostPointerCapture={resetTilt}
+                            onPointerLeave={handlePointerLeave}
+                            onLostPointerCapture={handleLostPointerCapture}
                         >
                             {/* Tranche de la carte (vitrine `card-thickness`). */}
                             <div
@@ -610,7 +681,7 @@ function BardexShowcaseScene({card, stats, statsLoading, statsError, isOwnProfil
                         <div
                             ref={shadowRef}
                             className="h-full w-full rounded-full"
-                            style={{background: 'radial-gradient(ellipse at center, rgba(15, 23, 42, 0.26) 0%, rgba(15, 23, 42, 0) 72%)'}}
+                            style={{background: 'radial-gradient(ellipse at center, rgba(15, 23, 42, 0.26) 0%, rgba(15, 23, 42, 0) 72%)', transition: 'transform 0.14s ease-out'}}
                         />
                     </div>
                 </div>
