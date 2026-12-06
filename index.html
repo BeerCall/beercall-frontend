@@ -10,7 +10,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 
     <meta name="theme-color" content="#0F081C"/>
-    <!-- ESSAI iOS 27 : aucune balise apple-mobile-web-app-* ; manifeste coupé par PWA_NO_MANIFEST=1 (comme next-webkit-bar) -->
+    <!-- Volontairement AUCUNE balise apple-mobile-web-app-* : avec elles, iOS 26/27
+         dépolit le haut de la PWA (WebKit 301994). Le manifeste suffit à l'installation ;
+         la barre d'état prend la couleur de #ios-status-tint (voir screenEdgeColors.ts). -->
 </head>
 <body>
 <div id="ios-status-tint" aria-hidden="true" style="background-color:#f8fafc"></div>

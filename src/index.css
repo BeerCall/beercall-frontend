@@ -4,26 +4,9 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Mesures iPhone 13 Pro Max (iOS 27.2.1, PWA `black-translucent`, échelle
-   2,159 px/pt, safe-area haute 47 pt) : le dépoli système (WebKit 301994,
-   « scroll edge effect ») couvre la safe-area haute PLUS ~20–25 pt en
-   dessous. On retient 24 px de marge : `--app-top-inset` vaut 71 px en PWA
-   iOS installée, et aucun texte, bouton ou carte ne doit être dessiné
-   au-dessus. Partout ailleurs (desktop, navigateur, Android), la variable
-   vaut simplement la safe-area : les positions d'origine sont conservées. */
+/* Marge haute commune du contenu de premier plan (= safe-area haute). */
 :root {
     --app-top-inset: env(safe-area-inset-top, 0px);
-}
-
-@supports (-webkit-touch-callout: none) {
-    @media (display-mode: standalone) {
-        :root {
-            /* iOS 27.2 dépolit ~24 pt sous la safe-area quel que soit le style
-               de barre d'état (testé : black-translucent, default, black,
-               éléments fixes) : le contenu de premier plan est placé dessous. */
-            --app-top-inset: env(safe-area-inset-top, 0px);
-        }
-    }
 }
 
 html, body {
@@ -42,12 +25,10 @@ body {
     margin: 0;
 }
 
-/* Teinte de la barre d'état iOS 26/27 (recette de next-webkit-bar.vercel.app) :
-   Safari/WebKit échantillonne le fond d'un VRAI élément fixe collé en haut et
-   placé AU-DESSUS de tout calque fixe transparent ; un fond opaque donne une
-   barre unie de cette couleur, sans dépoli. Un élément transparent (ou découpé
-   au texte, ou sous un calque transparent) laisse le dépoli. Couleur =
-   « caméléon », fond de la page affichée (`useScreenEdgeColors`). */
+/* Teinte de la barre d'état iOS/Safari 26+ (github.com/ianfebi01/next-webkit-bar) :
+   Safari échantillonne le fond d'un élément fixe collé en haut (≥ 11 px pour
+   un changement de couleur fiable). Couleur = fond de la page affichée,
+   posée par `useScreenEdgeColors`. */
 #ios-status-tint {
     position: fixed;
     top: 0;
@@ -70,8 +51,6 @@ body {
     pointer-events: none;
     background-color: transparent;
 }
-
-
 
 /* Pas de fondu bas : la bande hors viewport prend exactement la couleur de
    l'élément collé en bas (navbar blanche du tableau de bord, pied de saisie

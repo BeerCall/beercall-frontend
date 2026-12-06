@@ -1,14 +1,13 @@
 import {useEffect, useId} from 'react';
 
 /**
- * Bords d'écran des PWA iOS (`black-translucent`).
+ * Bords d'écran des PWA iOS 26+.
  *
- * Deux bugs WebKit encadrent l'affichage :
- * - 301994 (iOS 27.2) : la barre d'état est dépolicée et floutée. Pour que ce
- *   flou ne se voie pas, il faut qu'il porte sur une couleur unie (bord haut).
- * - 313800 (iOS 26/27) : la zone d'affichage s'arrête au-dessus du bas de
- *   l'écran ; cette bande n'est peinte que par le fond de `<html>`/`<body>`
- *   (bord bas).
+ * - Haut : la barre d'état prend la couleur de la bande fixe
+ *   `#ios-status-tint` (voir `tintStatusBar`). Sans balise
+ *   `apple-mobile-web-app-*`, iOS ne dépolit plus le haut (WebKit 301994).
+ * - Bas (WebKit 313800) : la zone d'affichage s'arrête au-dessus du bas de
+ *   l'écran ; cette bande n'est peinte que par le fond de `<html>`/`<body>`.
  *
  * Ce module maintient une pile de surfaces : chacune peut déclarer un bord
  * haut et/ou un bord bas. Une valeur omise est héritée de la surface du
@@ -17,11 +16,12 @@ import {useEffect, useId} from 'react';
  * overlay) et une surface déclarée deux fois garde son ordre d'ouverture.
  *
  * Les couleurs sont publiées dans deux variables CSS lues par `index.css` :
- * `--screen-edge-top` (dégradé du haut) et `--screen-edge-bottom` (fond de
+ * `--screen-edge-top` (teinte de la barre d'état) et `--screen-edge-bottom` (fond de
  * `<html>`/`<body>`, donc la bande basse hors viewport).
  */
 export interface ScreenEdgeColors {
-    /** Couleur de la surface sous la barre d'état. `transparent` = pas de bande. */
+    /** Couleur de la page sous la barre d'état (`#rrggbb`). Une valeur non
+     *  opaque (`transparent`) garde la teinte de la surface du dessous. */
     top?: string;
     /** Couleur de l'élément collé en bas de l'écran. */
     bottom?: string;

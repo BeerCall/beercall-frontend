@@ -7,7 +7,6 @@ import {usePushNotifications} from './hooks/usePushNotifications';
 import Layout from './components/Layout';
 import ToastContainer from './components/UI/ToastContainer';
 import UpdateBanner from './components/UI/UpdateBanner';
-import StatusBarDebug from './components/UI/StatusBarDebug';
 import PersistentDashboard from './components/PersistentDashboard';
 import PersistentConnections from './components/PersistentConnections';
 // Préchargement GLB au repos : aucun Canvas, aucun contexte WebGL.
@@ -107,7 +106,6 @@ function AppSession({ isAuthenticated }: { isAuthenticated: boolean }) {
         <QueryClientProvider client={queryClient}>
             <BrowserRouter unstable_useTransitions={false}>
                 <ToastContainer/>
-                {import.meta.env.VITE_IOS_TINT_DEBUG === '1' ? <StatusBarDebug/> : null}
                 {diagnostics && PerformancePanel ? <Suspense fallback={null}><PerformancePanel/></Suspense> : null}
                 <Suspense fallback={<LoadingFallback />}>
                     <Routes>

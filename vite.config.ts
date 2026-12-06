@@ -82,8 +82,7 @@ export default defineConfig({
                 'pwa-192x192.png',
                 'pwa-512x512.png',
             ],
-            // ESSAI iOS 27 : `PWA_NO_MANIFEST=1` construit sans manifeste (comme next-webkit-bar).
-            manifest: process.env.PWA_NO_MANIFEST ? false : {
+            manifest: {
                 name: 'BeerCall',
                 short_name: 'BeerCall',
                 description: 'Ne rate plus aucun apéro avec ta Squad !',
