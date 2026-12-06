@@ -13,11 +13,10 @@ import {useEffect, useId} from 'react';
  * haut et/ou un bord bas. Une valeur omise est héritée de la surface du
  * dessous, si bien qu'une modale peut ne redéfinir que le bas. La pile
  * restaure l'état précédent au démontage (fermeture d'une modale, fin d'un
- * overlay) et une surface déclarée deux fois garde son ordre d'ouverture.
+ * overlay) et une surface qui change de couleur garde sa place dans la pile.
  *
- * Les couleurs sont publiées dans deux variables CSS lues par `index.css` :
- * `--screen-edge-top` (teinte de la barre d'état) et `--screen-edge-bottom` (fond de
- * `<html>`/`<body>`, donc la bande basse hors viewport).
+ * Le bas est posé en ligne sur `<html>`/`<body>` et publié dans
+ * `--screen-edge-bottom` (valeur de secours CSS d'`index.css`).
  */
 export interface ScreenEdgeColors {
     /** Couleur de la page sous la barre d'état (`#rrggbb`). Une valeur non
@@ -35,17 +34,20 @@ interface ScreenEdgeEntry extends ScreenEdgeColors {
 const DEFAULT_TOP = '#f8fafc';
 const DEFAULT_BOTTOM = '#ffffff';
 
+const OPAQUE_HEX = /^#[0-9a-f]{6}$/i;
+
 let stack: ScreenEdgeEntry[] = [];
 
 /**
  * Couleurs effectives : la pile est parcourue du dessous vers le dessus pour
- * qu'une surface n'écrase que les bords qu'elle déclare réellement.
+ * qu'une surface n'écrase que les bords qu'elle déclare réellement. Un haut
+ * non opaque est ignoré : la barre garde la teinte de la surface du dessous.
  */
 function resolveColors(): Required<ScreenEdgeColors> {
     let top = DEFAULT_TOP;
     let bottom = DEFAULT_BOTTOM;
     for (const entry of stack) {
-        if (entry.top) top = entry.top;
+        if (entry.top && OPAQUE_HEX.test(entry.top)) top = entry.top;
         if (entry.bottom) bottom = entry.bottom;
     }
     return {top, bottom};
@@ -55,18 +57,15 @@ let lastTint = '';
 let tintFrame1 = 0;
 let tintFrame2 = 0;
 
-const OPAQUE_HEX = /^#[0-9a-f]{6}$/i;
-
 /**
  * Teinte de la barre d'état iOS/Safari 26+, portage de
  * github.com/ianfebi01/next-webkit-bar (`useSafariTintForce`) :
  * 1. fond INLINE de la bande fixe `#ios-status-tint` (Safari l'échantillonne) ;
  * 2. meta theme-color = couleur, image suivante couleur + `fe`, image
  *    d'après couleur propre : ce va-et-vient force Safari à rééchantillonner.
- * Une couleur non opaque garderait le dépoli : on conserve alors la dernière.
  */
 function tintStatusBar(color: string): void {
-    if (color === lastTint || !OPAQUE_HEX.test(color)) return;
+    if (color === lastTint) return;
     lastTint = color;
     const strip = document.getElementById('ios-status-tint');
     if (strip) strip.style.backgroundColor = color;
@@ -90,7 +89,6 @@ function paint(): void {
     if (typeof document === 'undefined') return;
     const {top, bottom} = resolveColors();
     const root = document.documentElement;
-    root.style.setProperty('--screen-edge-top', top);
     tintStatusBar(top);
     root.style.setProperty('--screen-edge-bottom', bottom);
     // WebKit 313800 : la bande hors viewport n'obéit qu'au fond de html/body.
@@ -98,9 +96,14 @@ function paint(): void {
     document.body.style.backgroundColor = bottom;
 }
 
+/** Déclare une surface ; si elle existe déjà, ses couleurs sont mises à jour sur place. */
 export function pushScreenEdgeColors(id: string, colors: ScreenEdgeColors): void {
-    stack = stack.filter((entry) => entry.id !== id);
-    stack.push({id, ...colors});
+    const index = stack.findIndex((entry) => entry.id === id);
+    if (index >= 0) {
+        stack = stack.map((entry, i) => (i === index ? {id, ...colors} : entry));
+    } else {
+        stack = [...stack, {id, ...colors}];
+    }
     paint();
 }
 
@@ -121,9 +124,14 @@ export function useScreenEdgeColors(colors: ScreenEdgeColors, active = true): vo
     // doit pas relancer l'effet ni faire clignoter les bords.
     const top = colors.top;
     const bottom = colors.bottom;
+    // Montée/démontage : la surface prend sa place dans la pile et la quitte.
+    useEffect(() => {
+        if (!active) return;
+        return () => popScreenEdgeColors(id);
+    }, [id, active]);
+    // Changement de couleur : mise à jour sur place, sans réordonner la pile.
     useEffect(() => {
         if (!active) return;
         pushScreenEdgeColors(id, {top, bottom});
-        return () => popScreenEdgeColors(id);
     }, [id, top, bottom, active]);
 }

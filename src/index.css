@@ -27,9 +27,12 @@ body {
 
 /* Teinte de la barre d'état iOS/Safari 26+ (github.com/ianfebi01/next-webkit-bar) :
    Safari échantillonne le fond d'un élément fixe collé en haut (≥ 11 px pour
-   un changement de couleur fiable). Couleur = fond de la page affichée,
-   posée par `useScreenEdgeColors`. */
+   un changement de couleur fiable). Couleur = fond de la page affichée, posée
+   EN LIGNE par `screenEdgeColors.ts` (Safari ne suit pas une variable CSS).
+   Uniquement dans la PWA iOS installée : ailleurs la bande masquerait le haut
+   du contenu. */
 #ios-status-tint {
+    display: none;
     position: fixed;
     top: 0;
     left: 0;
@@ -37,14 +40,12 @@ body {
     height: 11px;
     z-index: 2147483647;
     pointer-events: none;
-    /* Couleur posée en style inline par `screenEdgeColors.ts` (Safari ne suit
-       pas un changement de variable CSS) ; valeur initiale ici. */
-    background-color: #f8fafc;
 }
 
 /* « Safe zone enforcer » de next-webkit-bar : calque fixe plein écran,
    transparent, sous la bande ; avec la bande colorée, iOS teinte la barre. */
 #ios-safe-zone {
+    display: none;
     position: fixed;
     inset: 0;
     z-index: 2147483646;
@@ -52,10 +53,19 @@ body {
     background-color: transparent;
 }
 
-/* Pas de fondu bas : la bande hors viewport prend exactement la couleur de
-   l'élément collé en bas (navbar blanche du tableau de bord, pied de saisie
-   du chat, feuille blanche du profil…), donc la continuité est déjà assurée.
-   Un `body::after` recouvrirait le bas de la pinte du bouton central. */
+@supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) {
+        #ios-status-tint,
+        #ios-safe-zone {
+            display: block;
+        }
+
+        /* Le contenu de premier plan commence sous la bande de 11 px. */
+        :root {
+            --app-top-inset: max(env(safe-area-inset-top, 0px), 11px);
+        }
+    }
+}
 
 /* 🟩 NIVEAU 3 : L'APPLICATION REACT (Vert) */
 #root {
