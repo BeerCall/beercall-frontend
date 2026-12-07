@@ -18,7 +18,6 @@ import '../worlds/firstOpenMeasurement';
 import { WorldPreparationBadge } from 'virtual:world-probe';
 import { useScreenEdgeColors } from '../lib/screenEdgeColors';
 import { getRecapOpening } from '../lib/recapOpening';
-import { useUserStore } from '../store/useUserStore';
 import RecapBanner from '../components/Recap/RecapBanner';
 
 const GameScreen = React.lazy(recoverableImport(() => import('./GameScreen'), 'GameScreen'));
@@ -44,11 +43,11 @@ export default function Dashboard() {
     const { navigate, setIsWorldsModalOpen } = dashboard;
     const [worldsRequest, setWorldsRequest] = useState<{tab: 'bar' | 'piscine' | 'dodo'; seq: number}>({tab: 'bar', seq: 0});
     const squadDetails = dashboard.squadDetails;
-    // Récap annuel : bannière Dashboard en décembre (N) / janvier (N−1) et
-    // entrée « Classements {année} » dans le détail de la squad.
-    const username = useUserStore((state) => state.username);
+    // Récap annuel : entrée compacte dans la carte d'identité en décembre (N) /
+    // janvier (N−1), et accès « Classements {année} » dans la même rangée.
     const recapOpening = getRecapOpening();
-    const canPromptRecap = (dashboard.profile?.stats.aperos_joined ?? 0) > 0;
+    const recapUserId = dashboard.profile?.id ?? null;
+    const canPromptRecap = recapUserId !== null && (dashboard.profile?.stats.aperos_joined ?? 0) > 0;
 
     // Deeplink de notification de réaction (excuse Piscine) : n'ouvre que si
     // la squad chargée correspond à la route et si l'apéro appartient à la squad.
@@ -164,7 +163,7 @@ export default function Dashboard() {
                 <div className="absolute top-[calc(8px_+_var(--app-top-inset))] inset-x-0 px-4 z-50 flex flex-col items-center gap-2 pointer-events-none">
                     {dashboard.id && (
                         <div data-dashboard-identity
-                             className="pointer-events-auto w-fit max-w-[calc(100vw_-_32px)] bg-white text-gray-900 px-8 py-3 rounded-[2rem] shadow-xl border-2 flex flex-col items-center text-center gap-2 transition-all"
+                             className="pointer-events-auto w-fit max-w-[calc(100vw_-_32px)] bg-white text-gray-900 px-4 py-3 rounded-[2rem] shadow-xl border-2 flex flex-col items-center text-center gap-2 transition-all"
                              style={{borderColor: dashboard.squadDetails?.color ? `${dashboard.squadDetails.color}40` : 'rgba(217, 119, 6, 0.25)'}}>
                             <div className="w-full min-w-0">
                                 {dashboard.squadDetails && (
@@ -183,33 +182,45 @@ export default function Dashboard() {
                                     </div>
                                 )}
                             </div>
-                            {dashboard.squadDetails?.invite_code && (
-                                <button onClick={dashboard.handleCopyCode}
-                                        aria-label={dashboard.squadDetails.invite_code}
-                                        className="shrink-0 flex items-center gap-2 bg-gray-100 hover:bg-gray-200 px-4 py-1.5 rounded-full transition-all group active:scale-95"
-                                        title="Copier le code">
-                                    <Key size={12} style={{color: dashboard.squadDetails?.color || '#D97706'}}/>
-                                    <span className="font-black tracking-[0.25em] text-gray-700 text-xs pt-[2px]">{dashboard.squadDetails.invite_code}</span>
-                                    {dashboard.copied ? <Check size={14} className="text-green-500 animate-in zoom-in duration-300"/> :
-                                        <Copy size={12} className="text-gray-400 group-hover:text-gray-700 transition-colors"/>}
-                                </button>
-                            )}
-                            {dashboard.squadDetails && (
-                                <button type="button" data-squad-recap-link
-                                        onClick={() => dashboard.navigate(`/recap/squad/${dashboard.id}`)}
-                                        className="shrink-0 flex min-h-11 items-center gap-2 bg-amber-50 border border-amber-200 hover:bg-amber-100 px-4 py-1.5 rounded-full text-amber-800 font-black tracking-wide text-xs uppercase transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-beer"
-                                        title={`Classements de la squad ${recapOpening.year}`}>
-                                    <Trophy size={12} aria-hidden="true"/>
-                                    Classements {recapOpening.year}
-                                </button>
+                            {(dashboard.squadDetails?.invite_code || dashboard.squadDetails || (recapUserId !== null && recapOpening.isOpen && canPromptRecap)) && (
+                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                    {dashboard.squadDetails?.invite_code && (
+                                        <button onClick={dashboard.handleCopyCode}
+                                                aria-label={dashboard.squadDetails.invite_code}
+                                                className="shrink-0 flex min-h-11 items-center gap-2 bg-gray-100 hover:bg-gray-200 px-2 rounded-full transition-all group active:scale-95"
+                                                title="Copier le code">
+                                            <Key size={12} style={{color: dashboard.squadDetails?.color || '#D97706'}}/>
+                                            <span className="font-black tracking-[0.25em] text-gray-700 text-xs pt-[2px]">{dashboard.squadDetails.invite_code}</span>
+                                            {dashboard.copied ? <Check size={14} className="text-green-500 animate-in zoom-in duration-300"/> :
+                                                <Copy size={12} className="text-gray-400 group-hover:text-gray-700 transition-colors"/>}
+                                        </button>
+                                    )}
+                                    {dashboard.squadDetails && (
+                                        <button type="button" data-squad-recap-link
+                                                onClick={() => dashboard.navigate(`/recap/squad/${dashboard.id}?year=${recapOpening.year}`)}
+                                                aria-label={`Classements de la squad ${recapOpening.year}`}
+                                                className="shrink-0 flex h-11 w-11 items-center justify-center bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-full text-amber-800 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-beer"
+                                                title={`Classements de la squad ${recapOpening.year}`}>
+                                            <Trophy size={16} aria-hidden="true"/>
+                                        </button>
+                                    )}
+                                    {recapUserId !== null && recapOpening.isOpen && canPromptRecap && (
+                                        <RecapBanner
+                                            key={`${recapUserId}:${recapOpening.year}`}
+                                            userId={recapUserId}
+                                            year={recapOpening.year}
+                                            onOpen={() => dashboard.navigate('/recap')}
+                                        />
+                                    )}
+                                </div>
                             )}
                         </div>
                     )}
 
-                    {username && recapOpening.isOpen && canPromptRecap && (
+                    {!dashboard.id && recapUserId !== null && recapOpening.isOpen && canPromptRecap && (
                         <RecapBanner
-                            key={`${username}:${recapOpening.year}`}
-                            username={username}
+                            key={`${recapUserId}:${recapOpening.year}`}
+                            userId={recapUserId}
                             year={recapOpening.year}
                             onOpen={() => dashboard.navigate('/recap')}
                         />

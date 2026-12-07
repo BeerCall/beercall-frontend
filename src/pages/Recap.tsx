@@ -6,8 +6,8 @@ import {
     buildRecapStories,
     buildSquadRecapStories,
 } from '../components/Recap/stories/recapStories';
-import {usePersonalRecap, useSquadRecap} from '../hooks/useRecap';
-import {availableRecapYears, defaultRecapYear, isRecapYearInRange} from '../lib/recapOpening';
+import {usePersonalRecap, useSquadRecap, recapErrorStatus} from '../hooks/useRecap';
+import {availableRecapYears, defaultRecapYear, isRecapYearInRange, isRecapYearSelectable} from '../lib/recapOpening';
 import {SQUAD_COPY} from '../lib/recapCopy';
 import {useGameUIStore} from '../store/useGameUIStore';
 
@@ -88,8 +88,16 @@ export default function Recap() {
     const now = useMemo(() => new Date(), []);
     const fallbackYear = defaultRecapYear(now);
 
-    const parsedYear = yearParam === undefined ? fallbackYear : Number(yearParam);
-    const yearInvalid = !isRecapYearInRange(parsedYear, now);
+    const squadMode = squadParam !== undefined;
+    const squadYearParam = squadMode
+        ? new URLSearchParams(location.search).get('year')
+        : null;
+    const parsedYear = squadMode
+        ? (squadYearParam === null ? fallbackYear : Number(squadYearParam))
+        : (yearParam === undefined ? fallbackYear : Number(yearParam));
+    const yearInvalid = squadMode
+        ? squadYearParam !== null && !isRecapYearSelectable(parsedYear, now)
+        : !isRecapYearInRange(parsedYear, now);
     const year = yearInvalid ? fallbackYear : parsedYear;
 
     const parsedSquadId = squadParam === undefined ? null : Number(squadParam.replace(/^sq_/, ''));
@@ -97,9 +105,8 @@ export default function Recap() {
         squadParam !== undefined &&
         (parsedSquadId === null || !Number.isInteger(parsedSquadId) || parsedSquadId <= 0);
     const routeSquadId = squadInvalid ? null : parsedSquadId;
-    const squadMode = squadParam !== undefined;
 
-    const personalQuery = usePersonalRecap(year);
+    const personalQuery = usePersonalRecap(year, !squadMode);
     const personal = personalQuery.data;
     const {refetch: refetchPersonal} = personalQuery;
 
@@ -192,8 +199,8 @@ export default function Recap() {
             personal,
             squad: squadQuery.data ?? null,
             squadError: squadQuery.isError,
-            year,
-            onClose: closeRecap,
+            // Le contenu suit les données affichées (placeholder compris).
+            year: personal.period.year,
             onReplay: replay,
             onRetrySquad: retrySquadOnly,
         });
@@ -202,8 +209,6 @@ export default function Recap() {
         squadMode,
         squadQuery.data,
         squadQuery.isError,
-        year,
-        closeRecap,
         replay,
         retrySquadOnly,
     ]);
@@ -213,10 +218,24 @@ export default function Recap() {
     // `/recap/me` échoue (seul le sélecteur d'année en a besoin).
     const loading = squadMode ? squadPending : personalQuery.isPending || squadPending;
     const blockingError = squadMode ? squadQuery.isError : personalQuery.isError;
+    const blockingStatus = squadMode
+        ? recapErrorStatus(squadQuery.error)
+        : recapErrorStatus(personalQuery.error);
+    const squadAccessDenied = squadMode && blockingStatus === 403;
+    const squadNotFound = squadMode && blockingStatus === 404;
+    const clientBlockingError = squadMode && (squadAccessDenied || squadNotFound);
 
-    // URL invalide : on normalise toujours vers /recap, en replace.
-    if (yearInvalid || squadInvalid) {
+    // URL invalide : normalisation en replace, sans perdre la squad demandée.
+    if (squadInvalid) {
         return <Navigate to="/recap" replace/>;
+    }
+    if (yearInvalid) {
+        return (
+            <Navigate
+                to={squadMode && squadParam ? `/recap/squad/${squadParam}` : '/recap'}
+                replace
+            />
+        );
     }
 
     if (loading) {
@@ -233,13 +252,21 @@ export default function Recap() {
         return (
             <RecapStateScreen
                 icon={<RefreshCw className="h-9 w-9 text-amber-300" aria-hidden="true"/>}
-                title="Impossible de charger ton récap"
-                description="Vérifie ta connexion puis réessaie."
+                title={squadMode ? 'Classements indisponibles' : 'Impossible de charger ton récap'}
+                description={
+                    squadAccessDenied
+                        ? 'Tu ne fais pas partie de cette squad.'
+                        : squadNotFound
+                            ? 'Squad introuvable.'
+                            : 'Vérifie ta connexion puis réessaie.'
+                }
             >
-                <StateButton onClick={retry}>
-                    <RefreshCw className="h-4 w-4" aria-hidden="true"/>
-                    Réessayer
-                </StateButton>
+                {!clientBlockingError ? (
+                    <StateButton onClick={retry}>
+                        <RefreshCw className="h-4 w-4" aria-hidden="true"/>
+                        Réessayer
+                    </StateButton>
+                ) : null}
                 <StateButton onClick={closeRecap} variant="ghost">
                     Retour
                 </StateButton>
@@ -270,12 +297,11 @@ export default function Recap() {
     const personalEmpty =
         !squadMode && personal !== undefined && personal.totals.apero_count < 1;
     const squadData = squadQuery.data;
-    const squadEmpty = squadMode && squadData !== undefined && squadData.apero_count < 1;
     // Une squad à un seul membre n'a pas de classement : on invite à la remplir.
     const squadInviteOnly = squadMode && squadData !== undefined && squadData.member_count < 2;
     const noStories = stories.length === 0;
 
-    if (personalEmpty || squadEmpty || noStories) {
+    if (personalEmpty || noStories) {
         const isSquad = squadMode;
         return (
             <RecapStateScreen
@@ -291,7 +317,7 @@ export default function Recap() {
                     squadInviteOnly
                         ? SQUAD_COPY.inviteDescription
                         : isSquad
-                            ? 'Il faut au moins deux membres et un apéro pour débloquer les classements de la squad.'
+                            ? 'Aucun apéro ni achat à raconter cette année pour cette squad.'
                             : 'Aucun apéro rejoint cette année. On se retrouve au comptoir ?'
                 }
             >

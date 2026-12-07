@@ -20,8 +20,6 @@ export {STORY_DURATION_MS};
 
 /** Contexte transmis à la carte d'une story. */
 export interface StoryRenderContext {
-    /** La story est affichée (toujours vrai aujourd'hui, utile au préchargement). */
-    active: boolean;
     /** `prefers-reduced-motion` : aucune animation de mouvement. */
     reducedMotion: boolean;
 }
@@ -57,16 +55,10 @@ export interface StoryDefinition {
 
 export interface StoryViewerProps {
     stories: StoryDefinition[];
-    initialIndex?: number;
     /** Fermeture demandée (croix, Échap, swipe vers le bas). */
     onClose: () => void;
-    onIndexChange?: (index: number) => void;
-    /** Dernière story terminée, ou « suivante » depuis la dernière. */
-    onComplete?: () => void;
     /** Contrôles additionnels du haut (ex. sélecteur d'année). */
     headerActions?: ReactNode;
-    /** Pied du cadre (actions de la carte finale). */
-    footer?: ReactNode;
     closeLabel?: string;
 }
 
@@ -87,19 +79,15 @@ function clampIndex(value: number, length: number): number {
  */
 export default function StoryViewer({
     stories,
-    initialIndex = 0,
     onClose,
-    onIndexChange,
-    onComplete,
     headerActions,
-    footer,
     closeLabel = 'Fermer le récap',
 }: StoryViewerProps) {
     const prefersReducedMotion = useReducedMotion() ?? false;
     const visible = useDocumentVisible();
     useScreenEdgeColors({top: '#020617', bottom: '#020617'});
 
-    const [index, setIndex] = useState(() => clampIndex(initialIndex, stories.length));
+    const [index, setIndex] = useState(0);
     const [pauseRequested, setPauseRequested] = useState(false);
     const [holdPaused, setHoldPaused] = useState(false);
     const [restartKey, setRestartKey] = useState(0);
@@ -128,24 +116,17 @@ export default function StoryViewer({
         initialFocusDelay: 30,
     });
 
-    useEffect(() => {
-        onIndexChange?.(currentIndex);
-    }, [currentIndex, onIndexChange]);
-
     const goTo = useCallback(
         (target: number) => {
             if (target < 0) {
                 setRestartKey((key) => key + 1);
                 return;
             }
-            if (target > lastIndex) {
-                onComplete?.();
-                return;
-            }
+            if (target > lastIndex) return;
             setIndex(target);
             setHoldPaused(false);
         },
-        [lastIndex, onComplete],
+        [lastIndex],
     );
 
     const next = useCallback(() => goTo(currentIndex + 1), [currentIndex, goTo]);
@@ -354,7 +335,6 @@ export default function StoryViewer({
                             </button>
                         </div>
                     }
-                    footer={footer}
                     overlay={
                         !story.interactive ? (
                             <div
@@ -382,7 +362,7 @@ export default function StoryViewer({
                     }
                 >
                     <div key={story.id} className="flex min-h-0 flex-1 flex-col">
-                        {story.render({active: true, reducedMotion: prefersReducedMotion})}
+                        {story.render({reducedMotion: prefersReducedMotion})}
                     </div>
                 </StoryFrame>
             </Motion.div>

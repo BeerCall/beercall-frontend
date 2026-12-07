@@ -38,10 +38,10 @@ export function defaultRecapYear(now: Date = new Date()): number {
     return getRecapOpening(now).year;
 }
 
-/** Une année est « ouverte » seulement pendant sa fenêtre décembre/janvier. */
-export function isRecapYearOpen(year: number, now: Date = new Date()): boolean {
-    const opening = getRecapOpening(now);
-    return opening.isOpen && opening.year === year;
+/** Une année est proposée par le sélecteur : dans les bornes et pas N avant décembre. */
+export function isRecapYearSelectable(year: number, now: Date = new Date()): boolean {
+    if (!isRecapYearInRange(year, now)) return false;
+    return !(now.getMonth() < 11 && year === now.getFullYear());
 }
 
 /** Bornes du contrat : 2024 ≤ year ≤ année courante. */

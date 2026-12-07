@@ -4,8 +4,8 @@ import {X} from 'lucide-react';
 export interface RecapBannerProps {
     /** Année ouverte : N en décembre, N−1 en janvier (plan §4.4, contrat §14.9). */
     year: number;
-    /** Compte connecté : la fermeture est mémorisée par compte et par année. */
-    username: string;
+    /** Identifiant stable du compte : la fermeture est mémorisée par compte + année. */
+    userId: number | string;
     /** Ouvre `/recap` depuis la scène retenue du Dashboard. */
     onOpen: () => void;
 }
@@ -13,12 +13,12 @@ export interface RecapBannerProps {
 const STORAGE_PREFIX = 'beercall:recap-banner-dismissed';
 
 /**
- * Clé localStorage scopée au compte : un autre compte du même navigateur ne
- * peut jamais hériter d'une fermeture, comme la session existante (tokens,
- * cache React Query, Firebase) repart à zéro au changement de compte.
+ * Clé localStorage scopée au compte par son identifiant stable (jamais le
+ * pseudo, qui peut changer). Un autre compte du même navigateur ne peut donc
+ * pas hériter d'une fermeture.
  */
-function bannerStorageKey(username: string, year: number): string {
-    return `${STORAGE_PREFIX}:${encodeURIComponent(username)}:${year}`;
+function bannerStorageKey(userId: number | string, year: number): string {
+    return `${STORAGE_PREFIX}:${encodeURIComponent(String(userId))}:${year}`;
 }
 
 function readDismissed(key: string): boolean {
@@ -31,15 +31,16 @@ function readDismissed(key: string): boolean {
 }
 
 /**
- * Bannière Dashboard « 🍻 Ton récap {année} est prêt ».
+ * Entrée compacte du Récap annuel, intégrée à la rangée d'actions de la carte
+ * d'identité du Dashboard.
  *
  * Composant DOM pur (aucun état global, aucun fetch, aucune animation) : la
- * scène retenue du Dashboard n'est jamais remontée et la Navbar/Timeline ne
- * bougent pas. La fermeture est mémorisée en localStorage par compte + année ;
- * un rechargement du même compte la garde fermée, un autre compte la revoit.
+ * scène retenue du Dashboard n'est jamais remontée et la carte ne gagne pas de
+ * hauteur (une seule rangée de 44 px). La fermeture est mémorisée en
+ * localStorage par identifiant de compte + année.
  */
-export default function RecapBanner({year, username, onOpen}: RecapBannerProps) {
-    const key = bannerStorageKey(username, year);
+export default function RecapBanner({year, userId, onOpen}: RecapBannerProps) {
+    const key = bannerStorageKey(userId, year);
     const [dismissal, setDismissal] = useState(() => ({key, dismissed: readDismissed(key)}));
 
     // Compte ou année changés pendant la vie de la scène retenue : relire la
@@ -64,28 +65,26 @@ export default function RecapBanner({year, username, onOpen}: RecapBannerProps) 
             data-recap-banner
             role="region"
             aria-label="Récap annuel"
-            className="pointer-events-auto flex w-full max-w-[calc(100vw_-_32px)] items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 p-2.5 text-slate-950 shadow-xl"
+            className="pointer-events-auto hidden h-11 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-lg min-[360px]:flex"
         >
             <button
                 type="button"
                 onClick={onOpen}
-                className="min-h-11 min-w-0 flex-1 rounded-xl px-2 py-1 text-left transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950/60 active:scale-[0.99]"
+                aria-label={`Ton récap ${year} est prêt`}
+                title={`Ton récap ${year} est prêt`}
+                className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-l-full px-3 text-xs font-black uppercase italic tracking-wide transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950/60 active:scale-95"
             >
-                <span className="block text-sm font-black uppercase italic leading-tight">
-                    🍻 Ton récap {year} est prêt
-                </span>
-                <span className="block text-xs font-bold leading-tight opacity-75">
-                    Tes stories de l'année t'attendent.
-                </span>
+                <span aria-hidden="true">🍻</span>
+                <span className="whitespace-nowrap">Récap</span>
             </button>
             <button
                 type="button"
                 onClick={dismiss}
                 aria-label="Masquer la bannière du récap"
                 title="Masquer"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-950/10 text-slate-950 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950/60 active:scale-95"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-r-full bg-slate-950/10 text-slate-950 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950/60 active:scale-95"
             >
-                <X size={18} aria-hidden="true"/>
+                <X size={16} aria-hidden="true"/>
             </button>
         </div>
     );

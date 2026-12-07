@@ -33,7 +33,6 @@ export interface RecapStoryData {
     /** La squad n'a pas pu être chargée : « Réessayer » sur la carte finale. */
     squadError: boolean;
     year: number;
-    onClose: () => void;
     /** Relance les stories depuis la première (remontage du viewer). */
     onReplay: () => void;
     onRetrySquad: () => void;
@@ -254,9 +253,11 @@ export function buildRecapStories(data: RecapStoryData): StoryDefinition[] {
 
 /**
  * Route `/recap/squad/:squadId` : uniquement les stories 11 à 14.
- * Une squad à un membre ou sans apéro est traitée par la page (écran dédié).
+ * Chaque story applique ses propres conditions (§14.9) : une squad sans apéro
+ * mais avec des achats garde « La boutique ». Une squad à un membre ou sans
+ * aucune story affichable est traitée par la page (écran dédié).
  */
 export function buildSquadRecapStories(squad: SquadRecap): StoryDefinition[] {
-    if (squad.member_count < 2 || squad.apero_count < 1) return [];
+    if (squad.member_count < 2) return [];
     return squadStories(squad);
 }

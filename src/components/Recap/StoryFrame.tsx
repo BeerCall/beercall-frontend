@@ -13,8 +13,6 @@ interface StoryFrameProps {
     children: ReactNode;
     /** Zones de tap ou éléments superposés au contenu. */
     overlay?: ReactNode;
-    /** Pied de story (actions de la carte finale). */
-    footer?: ReactNode;
     /** Couleur d'accent (`#RRGGBB`), utilisée pour le dégradé. */
     accent?: string;
 }
@@ -32,7 +30,6 @@ export default function StoryFrame({
     headerActions,
     children,
     overlay,
-    footer,
     accent = '#D97706',
 }: StoryFrameProps) {
     const background: CSSProperties = {
@@ -80,8 +77,6 @@ export default function StoryFrame({
                     {children}
                     {overlay}
                 </div>
-
-                {footer ? <div className="shrink-0 pt-2">{footer}</div> : null}
             </div>
         </div>
     );

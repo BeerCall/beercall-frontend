@@ -92,7 +92,7 @@ export default function FinalStory({
 
                 {squadId !== null ? (
                     <Link
-                        to={`/recap/squad/${squadId}`}
+                        to={`/recap/squad/${squadId}?year=${period.year}`}
                         replace
                         className="flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-extrabold text-white transition motion-safe:active:scale-[0.98] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
                     >
