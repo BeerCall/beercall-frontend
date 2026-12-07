@@ -33,6 +33,7 @@ function BardexRevealHostInner() {
     const location = useLocation();
     const visible = useDocumentVisible();
     const isGameScreenOpen = useGameUIStore((state) => state.isGameScreenOpen);
+    const isRecapOpen = useGameUIStore((state) => state.isRecapOpen);
     const {data, refetch} = usePendingReveals();
     const markRevealed = useMarkRevealed();
     const transitionStart = useBardexTransitionStore((state) => state.start);
@@ -55,9 +56,10 @@ function BardexRevealHostInner() {
         }
     }, []);
 
-    // Un seul overlay à la fois ; jamais celui déjà en cours, et rien pendant le GameScreen.
+    // Un seul overlay à la fois ; jamais celui déjà en cours, et rien pendant le GameScreen
+    // ni par-dessus les stories du récap annuel.
     useEffect(() => {
-        if (active || isGameScreenOpen) return;
+        if (active || isGameScreenOpen || isRecapOpen) return;
         if (holdNext.current) {
             const onProfile = location.pathname.startsWith('/profile');
             if (onProfile) {
@@ -78,7 +80,7 @@ function BardexRevealHostInner() {
         }
         const next = (data ?? []).find((reveal) => !handledRef.current.has(reveal.capture_id));
         if (next) setActive(next);
-    }, [data, active, isGameScreenOpen, location.pathname, visible]);
+    }, [data, active, isGameScreenOpen, isRecapOpen, location.pathname, visible]);
 
     // `visibilitychange` seul, même si le focus fenêtre ne revient pas (iOS).
     useEffect(() => {
@@ -131,7 +133,7 @@ function BardexRevealHostInner() {
 
     return (
         <>
-            {active && (
+            {active && !isRecapOpen && (
                 <BardexUnlockOverlay
                     key={active.capture_id}
                     reveal={active}

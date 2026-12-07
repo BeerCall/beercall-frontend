@@ -33,6 +33,7 @@ function ProfileRoute() {
     return <Page/>;
 }
 const ChatPage = React.lazy(recoverableImport(() => import('./pages/ChatPage'), 'ChatPage'));
+const Recap = React.lazy(recoverableImport(() => import('./pages/Recap'), 'Recap'));
 
 const createQueryClient = () => new QueryClient({
     defaultOptions: {
@@ -119,6 +120,9 @@ function AppSession({ isAuthenticated }: { isAuthenticated: boolean }) {
                             <Route path="/profile/:id" element={<ProtectedRoute isAuthenticated={isAuthenticated}><ProfileRoute/></ProtectedRoute>} />
                             <Route path="/connections" element={<ProtectedRoute isAuthenticated={isAuthenticated}>{null}</ProtectedRoute>} />
                             <Route path="/dashboard" element={<ProtectedRoute isAuthenticated={isAuthenticated}>{null}</ProtectedRoute>} />
+                            <Route path="/recap" element={<ProtectedRoute isAuthenticated={isAuthenticated}><Recap/></ProtectedRoute>} />
+                            <Route path="/recap/squad/:squadId" element={<ProtectedRoute isAuthenticated={isAuthenticated}><Recap/></ProtectedRoute>} />
+                            <Route path="/recap/:year" element={<ProtectedRoute isAuthenticated={isAuthenticated}><Recap/></ProtectedRoute>} />
                             <Route path="/squad/:id" element={<ProtectedRoute isAuthenticated={isAuthenticated}>{null}</ProtectedRoute>} />
                             <Route path="/squad/:squadId/beer-call/:beerCallId/chat" element={<ProtectedRoute isAuthenticated={isAuthenticated}><ChatPage/></ProtectedRoute>} />
                             <Route path="/squad/:id/chat" element={<ProtectedRoute isAuthenticated={isAuthenticated}><ChatPage/></ProtectedRoute>} />
