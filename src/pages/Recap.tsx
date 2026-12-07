@@ -405,12 +405,12 @@ export default function Recap() {
     );
 
     const stories = useMemo<StoryDefinition[]>(() => {
-        if (!personal) return [];
         if (squadMode) {
             return squadQuery.data
                 ? buildSquadPlaceholderStories(squadQuery.data, year, closeRecap)
                 : [];
         }
+        if (!personal) return [];
         return buildPlaceholderStories({
             personal,
             squad: squadQuery.data ?? null,
@@ -430,8 +430,10 @@ export default function Recap() {
     ]);
 
     const squadPending = activeSquadId !== null && squadQuery.isPending;
-    const loading = personalQuery.isPending || squadPending;
-    const blockingError = personalQuery.isError || (squadMode && squadQuery.isError);
+    // Le récap squad ne dépend pas du récap perso : il peut s'afficher même si
+    // `/recap/me` échoue (seul le sélecteur d'année en a besoin).
+    const loading = squadMode ? squadPending : personalQuery.isPending || squadPending;
+    const blockingError = squadMode ? squadQuery.isError : personalQuery.isError;
 
     // URL invalide : on normalise toujours vers /recap, en replace.
     if (yearInvalid || squadInvalid) {
@@ -466,7 +468,7 @@ export default function Recap() {
         );
     }
 
-    if (!personal) {
+    if (!squadMode && !personal) {
         return (
             <RecapStateScreen
                 icon={<RefreshCw className="h-9 w-9 text-amber-300" aria-hidden="true"/>}
@@ -486,7 +488,8 @@ export default function Recap() {
         return <Navigate to="/recap" replace/>;
     }
 
-    const personalEmpty = !squadMode && personal.totals.apero_count < 1;
+    const personalEmpty =
+        !squadMode && personal !== undefined && personal.totals.apero_count < 1;
     const squadData = squadQuery.data;
     const squadEmpty = squadMode && squadData !== undefined && squadData.apero_count < 1;
     const noStories = stories.length === 0;
