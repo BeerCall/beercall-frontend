@@ -38,10 +38,12 @@ export default function FinalStory({
     const partial = period.is_partial ? partialLabel(period.as_of, period.timezone) : '';
     const bestFriend = personal.best_friends[0] ?? null;
     const place = personal.favorite_place;
+    const hasSquadStory =
+        squad !== null &&
+        squad.member_count >= 2 &&
+        (squad.apero_count >= 1 || squad.spenders.some((entry) => entry.capsules > 0));
     const squadId =
-        squad !== null && squad.member_count >= 2 && squad.apero_count >= 1
-            ? numericSquadId(squad.squad.id)
-            : null;
+        squad !== null && hasSquadStory ? numericSquadId(squad.squad.id) : null;
     const hasInvitableSquad =
         personal.squads.length > 0 && personal.squads.every((item) => item.member_count < 2);
 

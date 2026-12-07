@@ -380,6 +380,8 @@ export default function Recap() {
             </select>
         ) : null;
 
+    const squadPlaceholder = squadQuery.isPlaceholderData;
+
     const squadBack = squadMode ? (
         <button
             type="button"
@@ -394,7 +396,7 @@ export default function Recap() {
 
     return (
         <StoryViewer
-            key={replayNonce}
+            key={`${squadMode ? 'squad' : 'me'}:${year}:${replayNonce}`}
             stories={stories}
             onClose={closeRecap}
             headerActions={
@@ -402,6 +404,19 @@ export default function Recap() {
                     {squadBack}
                     {yearSelector}
                     {squadSelector}
+                    {squadPlaceholder ? (
+                        <span
+                            role="status"
+                            aria-live="polite"
+                            className="flex h-11 w-6 shrink-0 items-center justify-center text-amber-300"
+                        >
+                            <Loader2
+                                className="h-4 w-4 motion-safe:animate-spin"
+                                aria-hidden="true"
+                            />
+                            <span className="sr-only">Chargement des classements…</span>
+                        </span>
+                    ) : null}
                 </>
             }
         />

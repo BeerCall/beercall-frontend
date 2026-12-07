@@ -45,6 +45,8 @@ export default function Dashboard() {
     const squadDetails = dashboard.squadDetails;
     // Récap annuel : entrée compacte dans la carte d'identité en décembre (N) /
     // janvier (N−1), et accès « Classements {année} » dans la même rangée.
+    // Proxy assumé : `stats.aperos_joined` est un cumul de vie, sans endpoint
+    // annuel ici ; une année sans apéro retombe sur l'écran vide du récap.
     const recapOpening = getRecapOpening();
     const recapUserId = dashboard.profile?.id ?? null;
     const canPromptRecap = recapUserId !== null && (dashboard.profile?.stats.aperos_joined ?? 0) > 0;

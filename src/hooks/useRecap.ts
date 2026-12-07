@@ -1,4 +1,4 @@
-import {keepPreviousData, useQuery} from '@tanstack/react-query';
+import {useQuery} from '@tanstack/react-query';
 import {isAxiosError} from 'axios';
 import {api} from '../lib/api';
 import type {PersonalRecap, SquadRecap} from '../types/recap';
@@ -37,7 +37,8 @@ function shouldRetryRecap(failureCount: number, error: unknown): boolean {
 /**
  * Récap perso, toutes squads confondues (`GET /api/recap/me`).
  * Désactivé sur `/recap/squad/:id` (le récap squad ne dépend pas du perso).
- * `keepPreviousData` évite de démonter le viewer au changement d'année.
+ * Aucune donnée de remplacement : changer d'année ne montre jamais
+ * brièvement le récap d'une autre année.
  */
 export function usePersonalRecap(year: number, enabled = true) {
     return useQuery({
@@ -49,7 +50,6 @@ export function usePersonalRecap(year: number, enabled = true) {
             });
             return response.data;
         },
-        placeholderData: keepPreviousData,
         retry: shouldRetryRecap,
         refetchOnWindowFocus: false,
     });
@@ -72,7 +72,10 @@ export function useSquadRecap(squadId: number | null, year: number) {
             });
             return response.data;
         },
-        placeholderData: keepPreviousData,
+        // Seul un changement de squad à année égale garde les données
+        // précédentes (position du viewer) ; changer d'année ne mélange rien.
+        placeholderData: (previousData, previousQuery) =>
+            previousQuery?.queryKey[1] === year ? previousData : undefined,
         retry: shouldRetryRecap,
         refetchOnWindowFocus: false,
     });
