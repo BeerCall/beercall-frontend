@@ -36,7 +36,7 @@ function readDismissed(key: string): boolean {
  *
  * Composant DOM pur (aucun état global, aucun fetch, aucune animation) : la
  * scène retenue du Dashboard n'est jamais remontée et la carte ne gagne pas de
- * hauteur (une seule rangée de 44 px ; sous 400 px, seul l'emoji reste visible,
+ * hauteur (une seule rangée de 44 px ; sous 420 px, seul l'emoji reste visible,
  * le nom accessible venant de `aria-label`). La fermeture est mémorisée en
  * localStorage par identifiant de compte + année.
  */
@@ -76,7 +76,7 @@ export default function RecapBanner({year, userId, onOpen}: RecapBannerProps) {
                 className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-l-full px-3 text-xs font-black uppercase italic tracking-wide transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-950/60 active:scale-95"
             >
                 <span aria-hidden="true">🍻</span>
-                <span className="hidden whitespace-nowrap min-[400px]:inline">Récap</span>
+                <span className="hidden whitespace-nowrap min-[420px]:inline">Récap</span>
             </button>
             <button
                 type="button"

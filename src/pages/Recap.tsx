@@ -404,19 +404,24 @@ export default function Recap() {
                     {squadBack}
                     {yearSelector}
                     {squadSelector}
-                    {squadPlaceholder ? (
-                        <span
-                            role="status"
-                            aria-live="polite"
-                            className="flex h-11 w-6 shrink-0 items-center justify-center text-amber-300"
-                        >
-                            <Loader2
-                                className="h-4 w-4 motion-safe:animate-spin"
-                                aria-hidden="true"
-                            />
-                            <span className="sr-only">Chargement des classements…</span>
-                        </span>
-                    ) : null}
+                    {/* Zone toujours présente : VoiceOver n'annonce que les changements de contenu. */}
+                    <span
+                        role="status"
+                        aria-live="polite"
+                        className={squadPlaceholder
+                            ? 'flex h-11 w-6 shrink-0 items-center justify-center text-amber-300'
+                            : 'sr-only'}
+                    >
+                        {squadPlaceholder ? (
+                            <>
+                                <Loader2
+                                    className="h-4 w-4 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                />
+                                <span className="sr-only">Chargement des classements…</span>
+                            </>
+                        ) : null}
+                    </span>
                 </>
             }
         />
