@@ -1,7 +1,7 @@
 ﻿import React, { Suspense, useEffect, useState } from 'react';
 import Navbar from '../components/UI/Navbar';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Check, Copy, Key, BellRing } from 'lucide-react';
+import { Check, Copy, Key, BellRing, Trophy } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDashboard } from '../hooks/useDashboard';
 import { MapSection } from '../components/Dashboard/MapSection';
@@ -17,6 +17,9 @@ import { toast } from '../store/useToastStore';
 import '../worlds/firstOpenMeasurement';
 import { WorldPreparationBadge } from 'virtual:world-probe';
 import { useScreenEdgeColors } from '../lib/screenEdgeColors';
+import { getRecapOpening } from '../lib/recapOpening';
+import { useUserStore } from '../store/useUserStore';
+import RecapBanner from '../components/Recap/RecapBanner';
 
 const GameScreen = React.lazy(recoverableImport(() => import('./GameScreen'), 'GameScreen'));
 const CreateSquadModal = React.lazy(recoverableImport(() => import('../components/Modals/CreateSquadModal'), 'CreateSquadModal'));
@@ -41,6 +44,11 @@ export default function Dashboard() {
     const { navigate, setIsWorldsModalOpen } = dashboard;
     const [worldsRequest, setWorldsRequest] = useState<{tab: 'bar' | 'piscine' | 'dodo'; seq: number}>({tab: 'bar', seq: 0});
     const squadDetails = dashboard.squadDetails;
+    // Récap annuel : bannière Dashboard en décembre (N) / janvier (N−1) et
+    // entrée « Classements {année} » dans le détail de la squad.
+    const username = useUserStore((state) => state.username);
+    const recapOpening = getRecapOpening();
+    const canPromptRecap = (dashboard.profile?.stats.aperos_joined ?? 0) > 0;
 
     // Deeplink de notification de réaction (excuse Piscine) : n'ouvre que si
     // la squad chargée correspond à la route et si l'apéro appartient à la squad.
@@ -186,7 +194,25 @@ export default function Dashboard() {
                                         <Copy size={12} className="text-gray-400 group-hover:text-gray-700 transition-colors"/>}
                                 </button>
                             )}
+                            {dashboard.squadDetails && (
+                                <button type="button" data-squad-recap-link
+                                        onClick={() => dashboard.navigate(`/recap/squad/${dashboard.id}`)}
+                                        className="shrink-0 flex min-h-11 items-center gap-2 bg-amber-50 border border-amber-200 hover:bg-amber-100 px-4 py-1.5 rounded-full text-amber-800 font-black tracking-wide text-xs uppercase transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-beer"
+                                        title={`Classements de la squad ${recapOpening.year}`}>
+                                    <Trophy size={12} aria-hidden="true"/>
+                                    Classements {recapOpening.year}
+                                </button>
+                            )}
                         </div>
+                    )}
+
+                    {username && recapOpening.isOpen && canPromptRecap && (
+                        <RecapBanner
+                            key={`${username}:${recapOpening.year}`}
+                            username={username}
+                            year={recapOpening.year}
+                            onOpen={() => dashboard.navigate('/recap')}
+                        />
                     )}
 
                     {dashboard.showPushBanner && (

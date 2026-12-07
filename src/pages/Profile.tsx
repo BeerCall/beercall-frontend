@@ -1,6 +1,6 @@
 import {useMemo, useState, Suspense} from 'react';
 import {useParams, useNavigate, useSearchParams} from 'react-router-dom';
-import {ChevronLeft, Check, Medal, Users, BarChart2} from 'lucide-react';
+import {ChevronLeft, ChevronRight, Check, Medal, Users, BarChart2, Sparkles} from 'lucide-react';
 import {useQueryClient} from '@tanstack/react-query';
 import {useProfile} from '../hooks/useProfile';
 import {useAnimationManifest} from '../hooks/useAnimationManifest';
@@ -18,6 +18,7 @@ import {motion, AnimatePresence} from 'framer-motion';
 import {toast} from "../store/useToastStore.ts";
 import type {AvatarConfig} from '../types/avatar';
 import {useScreenEdgeColors} from '../lib/screenEdgeColors';
+import {defaultRecapYear} from '../lib/recapOpening';
 
 type ProfileView = 'vestiaire' | 'infos' | 'bardex';
 
@@ -32,6 +33,8 @@ export default function Profile() {
 
     const isOwnProfile = !id || id === 'me';
     const profileId = isOwnProfile ? 'me' : id;
+    // Année mise en avant par `/recap` : N en décembre, N−1 le reste de l'année.
+    const recapYear = defaultRecapYear();
 
     const {data: profile, isLoading} = useProfile(profileId);
     const manifestQuery = useGlbManifest();
@@ -309,6 +312,29 @@ export default function Profile() {
                                             rejointe</p>}
                                 </div>
                             </div>
+
+                            {isOwnProfile && profile.stats.aperos_joined > 0 && (
+                                <div>
+                                    <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                                        <Sparkles size={14}/> Récap annuel
+                                    </h3>
+                                    <button type="button" data-recap-profile-entry
+                                            onClick={() => navigate('/recap')}
+                                            className="w-full min-h-11 bg-gradient-to-br from-amber-100 to-amber-50 p-4 rounded-2xl border-2 border-amber-200 flex items-center gap-4 shadow-sm text-left transition-[transform,border-color] hover:border-amber-300 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-beer">
+                                        <div className="w-11 h-11 shrink-0 bg-gradient-to-br from-amber-400 to-orange-500 rounded-2xl flex items-center justify-center text-xl shadow-inner"
+                                             aria-hidden="true">🍻</div>
+                                        <div className="min-w-0 flex-1">
+                                            <span className="block font-black text-amber-900 uppercase italic tracking-tighter text-sm leading-tight">
+                                                Mon récap {recapYear}
+                                            </span>
+                                            <span className="block text-[10px] font-bold text-amber-800 mt-0.5 uppercase tracking-wide">
+                                                Tes stories de l'année
+                                            </span>
+                                        </div>
+                                        <ChevronRight size={18} className="shrink-0 text-amber-500" aria-hidden="true"/>
+                                    </button>
+                                </div>
+                            )}
 
                             <div>
                                 <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
