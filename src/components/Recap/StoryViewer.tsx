@@ -2,7 +2,6 @@ import {
     useCallback,
     useEffect,
     useId,
-    useMemo,
     useRef,
     useState,
     type MouseEvent as ReactMouseEvent,
@@ -104,15 +103,26 @@ export default function StoryViewer({
     // Ancre par identifiant : quand la liste change (classements qui arrivent
     // après « Réessayer », autre squad), on garde la story affichée au lieu de
     // suivre l'index numérique, qui glisse dès que des stories s'insèrent avant
-    // la fin. Une story disparue retombe sur l'index borné.
+    // la fin.
     const [anchorId, setAnchorId] = useState<string | null>(null);
-    const currentIndex = useMemo(() => {
-        if (anchorId !== null) {
-            const found = stories.findIndex((item) => item.id === anchorId);
-            if (found >= 0) return found;
-        }
-        return clampIndex(index, stories.length);
-    }, [stories, index, anchorId]);
+    const anchorIndex = anchorId === null ? -1 : stories.findIndex((item) => item.id === anchorId);
+    if (anchorId !== null && anchorIndex < 0) {
+        // Ancre disparue : on la remplace immédiatement pour ne jamais re-sauter
+        // dessus plus tard. Repli : première story de classement restante, sinon
+        // la carte finale, sinon l'index borné. Réglage d'état pendant le rendu,
+        // gardé et convergent (pas d'effet, pas de boucle de rendu).
+        const fallbackId =
+            stories.find((item) => item.id.startsWith('squad_'))?.id ??
+            stories.find((item) => item.id === 'final')?.id ??
+            null;
+        const fallbackIndex =
+            fallbackId === null
+                ? clampIndex(index, stories.length)
+                : stories.findIndex((item) => item.id === fallbackId);
+        setAnchorId(fallbackId);
+        setIndex(fallbackIndex);
+    }
+    const currentIndex = anchorIndex >= 0 ? anchorIndex : clampIndex(index, stories.length);
     const story = stories[currentIndex];
 
     const close = useCallback(() => {

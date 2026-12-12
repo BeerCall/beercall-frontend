@@ -546,7 +546,10 @@ test('Récap — erreurs réseau : Réessayer côté perso puis classements', as
         await page.unroute('**/api/recap/me**');
 
         // Classements : même drapeau. L'échec ne bloque pas les stories perso ;
-        // l'erreur est portée par la carte finale.
+        // l'erreur est portée par la carte finale. La latence contrôlée rend
+        // l'état de chargement observable et reproduit la course CI (réponse
+        // pendant le rendu suivant du clic).
+        const RETRY_LATENCY_MS = 700;
         let squadFailing = true;
         await page.route('**/api/recap/squads/**', async (route) => {
             if (squadFailing) {
@@ -557,6 +560,7 @@ test('Récap — erreurs réseau : Réessayer côté perso puis classements', as
                 });
                 return;
             }
+            await new Promise((resolve) => setTimeout(resolve, RETRY_LATENCY_MS));
             await route.continue();
         });
         await page.goto(`/recap/${year}`);
@@ -576,10 +580,23 @@ test('Récap — erreurs réseau : Réessayer côté perso puis classements', as
             response.url().includes('/api/recap/squads/') && response.ok(),
         );
         await page.getByRole('button', {name: 'Réessayer'}).click();
+        // Aucun écran plein écran : le viewer reste monté pendant la reprise.
+        await expect(
+            page.getByRole('heading', {name: 'Ton récap arrive…'}),
+        ).toHaveCount(0);
+        // La carte finale annonce le rechargement des classements (role=status).
+        const loadingStatus = page
+            .getByRole('status')
+            .filter({hasText: 'Chargement des classements…'});
+        await expect(loadingStatus).toBeVisible();
         await squadRetry;
+        await expect(loadingStatus).toHaveCount(0);
         await expect(storyHeading(page)).toHaveText(/À l.année prochaine/);
         await expect(page.getByRole('button', {name: 'Reprendre la lecture'})).toBeVisible();
-        await expect(page.getByRole('link', {name: 'Classements'})).toBeVisible();
+        // Focus rendu au lien utile à la fin du rechargement, dans le dialogue.
+        const rankings = page.getByRole('link', {name: 'Classements'});
+        await expect(rankings).toBeVisible();
+        await expect(rankings).toBeFocused();
     } finally {
         purgeRecapFixture();
     }

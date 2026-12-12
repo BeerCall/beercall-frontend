@@ -341,6 +341,7 @@ export const FINAL_COPY = {
     replay: 'Rejouer',
     rankings: 'Classements',
     retry: 'Réessayer',
+    squadLoading: 'Chargement des classements…',
     squadError: 'Les classements de la squad n’ont pas pu être chargés.',
     noSquad: 'Invite tes potes pour débloquer les classements.',
     close: 'Fermer',

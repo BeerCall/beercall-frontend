@@ -33,6 +33,8 @@ export interface RecapStoryData {
     squad: SquadRecap | null;
     /** La squad n'a pas pu être chargée : « Réessayer » sur la carte finale. */
     squadError: boolean;
+    /** Une reprise des classements est en vol après un échec. */
+    squadRetrying: boolean;
     year: number;
     /** Relance les stories depuis la première (remontage du viewer). */
     onReplay: () => void;
@@ -97,7 +99,7 @@ function squadStories(squad: SquadRecap): StoryDefinition[] {
 
 /** Registre complet des stories perso (1 à 15), conditions appliquées. */
 export function buildRecapStories(data: RecapStoryData): StoryDefinition[] {
-    const {personal, squad, squadError, year, onReplay, onRetrySquad} = data;
+    const {personal, squad, squadError, squadRetrying, year, onReplay, onRetrySquad} = data;
     const {period, totals} = personal;
 
     // Année vide : la page affiche l'écran dédié, aucune story.
@@ -251,6 +253,7 @@ export function buildRecapStories(data: RecapStoryData): StoryDefinition[] {
                 personal={personal}
                 squad={squad}
                 squadError={squadError}
+                squadRetrying={squadRetrying}
                 personality={personality}
                 onReplay={onReplay}
                 onRetrySquad={onRetrySquad}

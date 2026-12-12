@@ -3,7 +3,8 @@
  * Pas de bouton Partager en v1 (R5 hors première livraison).
  */
 
-import {RotateCcw, Trophy} from 'lucide-react';
+import {useEffect, useRef} from 'react';
+import {Loader2, RotateCcw, Trophy} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import type {PersonalRecap, SquadRecap} from '../../../types/recap';
 import type {Personality} from '../../../lib/recapPersonality';
@@ -15,6 +16,8 @@ interface FinalStoryProps {
     personal: PersonalRecap;
     squad: SquadRecap | null;
     squadError: boolean;
+    /** Une reprise des classements est en vol après un échec. */
+    squadRetrying: boolean;
     personality: Personality;
     reducedMotion: boolean;
     onReplay: () => void;
@@ -30,6 +33,7 @@ export default function FinalStory({
     personal,
     squad,
     squadError,
+    squadRetrying,
     personality,
     reducedMotion,
     onReplay,
@@ -47,6 +51,26 @@ export default function FinalStory({
         squad !== null && hasSquadStory ? numericSquadId(squad.squad.id) : null;
     const hasInvitableSquad =
         personal.squads.length > 0 && personal.squads.every((item) => item.member_count < 2);
+
+    // Focus rendu au contenu utile quand la reprise se termine : le lien des
+    // classements, ou le bloc d'erreur si elle échoue à nouveau. Pendant la
+    // reprise, le focus reste dans le dialogue sur l'annonce de chargement.
+    const statusRef = useRef<HTMLDivElement>(null);
+    const rankingsRef = useRef<HTMLAnchorElement>(null);
+    const errorRef = useRef<HTMLDivElement>(null);
+    const wasRetrying = useRef(false);
+
+    useEffect(() => {
+        if (squadRetrying) {
+            wasRetrying.current = true;
+            statusRef.current?.focus();
+            return;
+        }
+        if (!wasRetrying.current) return;
+        wasRetrying.current = false;
+        if (squadError) errorRef.current?.focus();
+        else rankingsRef.current?.focus();
+    }, [squadRetrying, squadError]);
 
     return (
         <StoryBody>
@@ -101,6 +125,7 @@ export default function FinalStory({
 
                 {squadId !== null ? (
                     <Link
+                        ref={rankingsRef}
                         to={`/recap/squad/${squadId}?year=${period.year}`}
                         replace
                         className="flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-extrabold text-white transition motion-safe:active:scale-[0.98] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
@@ -110,8 +135,23 @@ export default function FinalStory({
                     </Link>
                 ) : null}
 
-                {squadError ? (
-                    <div className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2">
+                {squadRetrying ? (
+                    <div
+                        ref={statusRef}
+                        role="status"
+                        aria-live="polite"
+                        tabIndex={-1}
+                        className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-sm font-bold text-white/80 focus:outline-none"
+                    >
+                        <Loader2 className="h-4 w-4 text-amber-300 motion-safe:animate-spin" aria-hidden="true"/>
+                        {FINAL_COPY.squadLoading}
+                    </div>
+                ) : squadError ? (
+                    <div
+                        ref={errorRef}
+                        tabIndex={-1}
+                        className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                    >
                         <p className="text-sm font-medium text-white/70">{FINAL_COPY.squadError}</p>
                         <button
                             type="button"
@@ -123,7 +163,7 @@ export default function FinalStory({
                     </div>
                 ) : null}
 
-                {!squadError && hasInvitableSquad ? (
+                {!squadError && !squadRetrying && hasInvitableSquad ? (
                     <p className="text-sm font-medium text-white/60">{FINAL_COPY.noSquad}</p>
                 ) : null}
             </div>

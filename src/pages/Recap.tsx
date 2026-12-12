@@ -207,6 +207,9 @@ export default function Recap() {
             personal,
             squad: squadQuery.data ?? null,
             squadError: squadQuery.isError,
+            // Rechargement des classements après un échec : la carte finale
+            // annonce « Chargement des classements… » au lieu de l'erreur.
+            squadRetrying: squadQuery.errorUpdateCount > 0 && squadQuery.isFetching,
             // Le contenu suit les données affichées (placeholder compris).
             year: personal.period.year,
             onReplay: replay,
@@ -217,21 +220,22 @@ export default function Recap() {
         squadMode,
         squadQuery.data,
         squadQuery.isError,
+        squadQuery.errorUpdateCount,
+        squadQuery.isFetching,
         replay,
         retrySquadOnly,
     ]);
 
     const squadPending = activeSquadId !== null && squadQuery.isPending;
-    // Une reprise du récap squad (Réessayer de la carte finale) repasse
-    // « pending » sans données : elle ne doit pas remplacer le viewer par
-    // l'écran de chargement, sinon retour à l'intro et pause perdue. Seul le
-    // premier chargement attend la squad ; `errorUpdateCount` garde la trace
-    // d'une requête déjà résolue (en échec) à travers la nouvelle tentative.
-    const squadSettled = squadQuery.data !== undefined || squadQuery.errorUpdateCount > 0;
-    const squadAwaitingFirstLoad = squadPending && !squadSettled;
+    // Écran de chargement plein écran uniquement avant le premier affichage du
+    // viewer : une reprise (Réessayer) ou un changement de squad ne démonte
+    // plus les stories (position et pause conservées). Le drapeau est posé
+    // pendant le rendu du viewer, gardé et convergent, sans effet ni boucle ;
+    // la clé du viewer ne change pas.
+    const [viewerShown, setViewerShown] = useState(false);
     // Le récap squad ne dépend pas du récap perso : il peut s'afficher même si
     // `/recap/me` échoue (seul le sélecteur d'année en a besoin).
-    const loading = squadMode ? squadPending : personalQuery.isPending || squadAwaitingFirstLoad;
+    const loading = squadMode ? squadPending : personalQuery.isPending || (squadPending && !viewerShown);
     const blockingError = squadMode ? squadQuery.isError : personalQuery.isError;
     const blockingStatus = squadMode
         ? recapErrorStatus(squadQuery.error)
@@ -441,6 +445,11 @@ export default function Recap() {
                 {loadingIndicator}
             </>
         ) : undefined;
+
+    // Le viewer est sur le point d'être affiché : les prochains chargements de
+    // squad (reprise, changement de squad) ne repasseront plus par l'écran
+    // plein écran. Réglage d'état pendant le rendu, gardé (une seule fois).
+    if (!viewerShown) setViewerShown(true);
 
     return (
         <StoryViewer
