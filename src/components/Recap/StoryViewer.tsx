@@ -2,6 +2,7 @@ import {
     useCallback,
     useEffect,
     useId,
+    useMemo,
     useRef,
     useState,
     type MouseEvent as ReactMouseEvent,
@@ -100,9 +101,18 @@ export default function StoryViewer({
     const titleId = useId();
 
     const lastIndex = stories.length - 1;
-    // Une liste qui rétrécit (refetch) ne doit jamais laisser un index orphelin,
-    // sans setState dans un effet : l'index effectif est borné au rendu.
-    const currentIndex = clampIndex(index, stories.length);
+    // Ancre par identifiant : quand la liste change (classements qui arrivent
+    // après « Réessayer », autre squad), on garde la story affichée au lieu de
+    // suivre l'index numérique, qui glisse dès que des stories s'insèrent avant
+    // la fin. Une story disparue retombe sur l'index borné.
+    const [anchorId, setAnchorId] = useState<string | null>(null);
+    const currentIndex = useMemo(() => {
+        if (anchorId !== null) {
+            const found = stories.findIndex((item) => item.id === anchorId);
+            if (found >= 0) return found;
+        }
+        return clampIndex(index, stories.length);
+    }, [stories, index, anchorId]);
     const story = stories[currentIndex];
 
     const close = useCallback(() => {
@@ -123,10 +133,11 @@ export default function StoryViewer({
                 return;
             }
             if (target > lastIndex) return;
+            setAnchorId(stories[target]?.id ?? null);
             setIndex(target);
             setHoldPaused(false);
         },
-        [lastIndex],
+        [lastIndex, stories],
     );
 
     const next = useCallback(() => goTo(currentIndex + 1), [currentIndex, goTo]);

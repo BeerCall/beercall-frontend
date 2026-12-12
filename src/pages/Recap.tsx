@@ -222,9 +222,16 @@ export default function Recap() {
     ]);
 
     const squadPending = activeSquadId !== null && squadQuery.isPending;
+    // Une reprise du récap squad (Réessayer de la carte finale) repasse
+    // « pending » sans données : elle ne doit pas remplacer le viewer par
+    // l'écran de chargement, sinon retour à l'intro et pause perdue. Seul le
+    // premier chargement attend la squad ; `errorUpdateCount` garde la trace
+    // d'une requête déjà résolue (en échec) à travers la nouvelle tentative.
+    const squadSettled = squadQuery.data !== undefined || squadQuery.errorUpdateCount > 0;
+    const squadAwaitingFirstLoad = squadPending && !squadSettled;
     // Le récap squad ne dépend pas du récap perso : il peut s'afficher même si
     // `/recap/me` échoue (seul le sélecteur d'année en a besoin).
-    const loading = squadMode ? squadPending : personalQuery.isPending || squadPending;
+    const loading = squadMode ? squadPending : personalQuery.isPending || squadAwaitingFirstLoad;
     const blockingError = squadMode ? squadQuery.isError : personalQuery.isError;
     const blockingStatus = squadMode
         ? recapErrorStatus(squadQuery.error)

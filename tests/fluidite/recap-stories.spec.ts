@@ -567,11 +567,19 @@ test('Récap — erreurs réseau : Réessayer côté perso puis classements', as
         await expect(
             page.getByText(/Les classements de la squad n.ont pas pu être chargés/),
         ).toBeVisible();
+
+        // Reprise : on attend la réponse avant de conclure (en CI, elle arrive
+        // après le prochain rendu). Le viewer ne doit ni remonter à l'intro ni
+        // perdre sa pause ; la carte finale se met à jour sur place.
         squadFailing = false;
+        const squadRetry = page.waitForResponse((response) =>
+            response.url().includes('/api/recap/squads/') && response.ok(),
+        );
         await page.getByRole('button', {name: 'Réessayer'}).click();
-        // Le viewer reste sur place ; les stories de classement s'insèrent.
-        await advanceTo(page, /À l.année prochaine/);
-        await expect(page.getByRole('link', {name: 'Classements'})).toBeVisible({timeout: 20_000});
+        await squadRetry;
+        await expect(storyHeading(page)).toHaveText(/À l.année prochaine/);
+        await expect(page.getByRole('button', {name: 'Reprendre la lecture'})).toBeVisible();
+        await expect(page.getByRole('link', {name: 'Classements'})).toBeVisible();
     } finally {
         purgeRecapFixture();
     }
