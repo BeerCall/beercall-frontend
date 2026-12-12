@@ -7,8 +7,10 @@ interface StoryFrameProps {
     subtitle?: ReactNode;
     /** Barres de progression (placées sous `--app-top-inset`). */
     progress: ReactNode;
-    /** Boutons du haut (sélecteur d'année, pause, fermer). */
+    /** Boutons de la rangée du titre (pause, fermer). */
     headerActions?: ReactNode;
+    /** Sélecteurs de la seconde rangée (année, squad, retour). */
+    headerSelectors?: ReactNode;
     /** Contenu de la story. */
     children: ReactNode;
     /** Zones de tap ou éléments superposés au contenu. */
@@ -28,6 +30,7 @@ export default function StoryFrame({
     subtitle,
     progress,
     headerActions,
+    headerSelectors,
     children,
     overlay,
     accent = '#D97706',
@@ -52,13 +55,13 @@ export default function StoryFrame({
             >
                 <div className="shrink-0">{progress}</div>
 
-                <div className="mt-2 flex shrink-0 items-start gap-2">
+                <div className="mt-1.5 flex shrink-0 items-start gap-2">
                     <div className="min-w-0 flex-1">
                         <h2
                             id={titleId}
                             aria-live="polite"
                             aria-atomic="true"
-                            className="truncate text-sm font-extrabold tracking-tight text-white"
+                            className="line-clamp-2 break-words text-sm leading-snug font-extrabold tracking-tight text-white"
                         >
                             {title}
                         </h2>
@@ -73,7 +76,13 @@ export default function StoryFrame({
                     ) : null}
                 </div>
 
-                <div className="relative mt-2 flex min-h-0 flex-1 flex-col">
+                {headerSelectors ? (
+                    <div className="hide-scrollbar mt-1.5 flex shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+                        {headerSelectors}
+                    </div>
+                ) : null}
+
+                <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
                     {children}
                     {overlay}
                 </div>

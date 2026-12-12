@@ -57,8 +57,8 @@ export interface StoryViewerProps {
     stories: StoryDefinition[];
     /** Fermeture demandée (croix, Échap, swipe vers le bas). */
     onClose: () => void;
-    /** Contrôles additionnels du haut (ex. sélecteur d'année). */
-    headerActions?: ReactNode;
+    /** Sélecteurs additionnels de la seconde rangée (année, squad, retour). */
+    headerSelectors?: ReactNode;
     closeLabel?: string;
 }
 
@@ -80,7 +80,7 @@ function clampIndex(value: number, length: number): number {
 export default function StoryViewer({
     stories,
     onClose,
-    headerActions,
+    headerSelectors,
     closeLabel = 'Fermer le récap',
 }: StoryViewerProps) {
     const prefersReducedMotion = useReducedMotion() ?? false;
@@ -295,17 +295,6 @@ export default function StoryViewer({
                     }
                     headerActions={
                         <div className="flex items-center gap-1">
-                            {headerActions}
-                            <button
-                                ref={closeRef}
-                                type="button"
-                                onClick={close}
-                                aria-label={closeLabel}
-                                title={closeLabel}
-                                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition motion-safe:active:scale-95 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
-                            >
-                                <X className="h-5 w-5" aria-hidden="true"/>
-                            </button>
                             <button
                                 type="button"
                                 onClick={togglePause}
@@ -333,8 +322,19 @@ export default function StoryViewer({
                                     <Pause className="h-5 w-5" aria-hidden="true"/>
                                 )}
                             </button>
+                            <button
+                                ref={closeRef}
+                                type="button"
+                                onClick={close}
+                                aria-label={closeLabel}
+                                title={closeLabel}
+                                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition motion-safe:active:scale-95 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                            >
+                                <X className="h-5 w-5" aria-hidden="true"/>
+                            </button>
                         </div>
                     }
+                    headerSelectors={headerSelectors}
                     overlay={
                         !story.interactive ? (
                             <div

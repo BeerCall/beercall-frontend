@@ -85,7 +85,9 @@ export default function SquadHibernationStory({squad, timeZone}: SquadHibernatio
         isMe: entry.user.id === squad.me_id,
     }));
 
-    const visibleDormeurs = dormeurs.slice(0, 3);
+    // Deux dormeurs suffisent sous un podium dans la zone visible iPhone SE ;
+    // la ligne du lecteur est ajoutée si elle n'y figure pas déjà.
+    const visibleDormeurs = dormeurs.slice(0, 2);
     const myDormeur = dormeurs.find((entry) => entry.user.id === squad.me_id);
     if (myDormeur && !visibleDormeurs.includes(myDormeur)) {
         visibleDormeurs.push(myDormeur);
@@ -126,27 +128,30 @@ export default function SquadHibernationStory({squad, timeZone}: SquadHibernatio
             ) : null}
 
             {visibleDormeurs.length > 0 ? (
-                <div className="flex flex-col gap-1.5 text-left">
+                <div className="flex flex-col gap-1 text-left">
                     <p className="text-sm font-black tracking-[0.18em] text-white/50 uppercase">
                         {SQUAD_COPY.dormeursTitle}
                     </p>
-                    {visibleDormeurs.map((entry) => (
-                        <RankRow
-                            key={entry.user.id}
-                            row={{
-                                key: entry.user.id,
-                                username: entry.user.username,
-                                sprites: entry.user.avatar_sprites,
-                                caption:
+                    {visibleDormeurs.map((entry) => {
+                        const isMe = entry.user.id === squad.me_id;
+                        return (
+                            <p
+                                key={entry.user.id}
+                                title={
                                     entry.state === 'single_apero'
                                         ? SQUAD_COPY.dormeurSingle
-                                        : SQUAD_COPY.dormeurNever,
-                                value: SQUAD_COPY.dormeur,
-                                isMe: entry.user.id === squad.me_id,
-                                muted: entry.user.id !== squad.me_id,
-                            }}
-                        />
-                    ))}
+                                        : SQUAD_COPY.dormeurNever
+                                }
+                                className={`truncate text-sm ${
+                                    isMe ? 'font-black text-amber-200' : 'font-medium text-white/60'
+                                }`}
+                            >
+                                <span className="font-bold text-white">{entry.user.username}</span>
+                                {' · '}
+                                {SQUAD_COPY.dormeur}
+                            </p>
+                        );
+                    })}
                     {dormeurs.length > visibleDormeurs.length ? (
                         <p className="text-sm font-medium text-white/50">
                             {SQUAD_COPY.moreDormeurs(dormeurs.length - visibleDormeurs.length)}

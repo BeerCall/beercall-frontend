@@ -349,14 +349,14 @@ export default function Recap() {
     }
 
     const yearSelector =
-        !squadMode && yearOptions.includes(year) ? (
+        !squadMode && yearOptions.length > 1 && yearOptions.includes(year) ? (
             <select
                 aria-label="Année du récap"
                 value={year}
                 onChange={(event) => {
                     goToYear(Number(event.target.value));
                 }}
-                className="h-11 rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                className="h-11 shrink-0 rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
             >
                 {yearOptions.map((option) => (
                     <option key={option} value={option} className="text-slate-900">
@@ -374,7 +374,7 @@ export default function Recap() {
                 onChange={(event) => {
                     selectSquad(Number(event.target.value));
                 }}
-                className="h-11 max-w-[7.5rem] rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                className="h-11 max-w-[12rem] min-w-0 shrink-0 truncate rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
             >
                 {squadOptions.map((option) => (
                     <option
@@ -406,43 +406,41 @@ export default function Recap() {
             onClick={() => navigate('/recap', {replace: true})}
             aria-label="Revenir au récap perso"
             title="Récap perso"
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition active:scale-95 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition active:scale-95 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
         >
             <ArrowLeft className="h-5 w-5" aria-hidden="true"/>
         </button>
     ) : null;
+
+    const loadingIndicator = squadPlaceholder ? (
+        <span
+            role="status"
+            aria-live="polite"
+            className="flex h-11 w-6 shrink-0 items-center justify-center text-amber-300"
+        >
+            <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true"/>
+            <span className="sr-only">Chargement des classements…</span>
+        </span>
+    ) : null;
+
+    // Pas de seconde rangée vide quand la route n'a aucun sélecteur.
+    const headerSelectors =
+        yearSelector || squadSelectorIcon || squadSelector || squadBack || loadingIndicator ? (
+            <>
+                {yearSelector}
+                {squadSelectorIcon}
+                {squadSelector}
+                {squadBack}
+                {loadingIndicator}
+            </>
+        ) : undefined;
 
     return (
         <StoryViewer
             key={`${squadMode ? 'squad' : 'me'}:${year}:${replayNonce}`}
             stories={stories}
             onClose={closeRecap}
-            headerActions={
-                <>
-                    {squadBack}
-                    {yearSelector}
-                    {squadSelectorIcon}
-                    {squadSelector}
-                    {/* Zone toujours présente : VoiceOver n'annonce que les changements de contenu. */}
-                    <span
-                        role="status"
-                        aria-live="polite"
-                        className={squadPlaceholder
-                            ? 'flex h-11 w-6 shrink-0 items-center justify-center text-amber-300'
-                            : 'sr-only'}
-                    >
-                        {squadPlaceholder ? (
-                            <>
-                                <Loader2
-                                    className="h-4 w-4 motion-safe:animate-spin"
-                                    aria-hidden="true"
-                                />
-                                <span className="sr-only">Chargement des classements…</span>
-                            </>
-                        ) : null}
-                    </span>
-                </>
-            }
+            headerSelectors={headerSelectors}
         />
     );
 }

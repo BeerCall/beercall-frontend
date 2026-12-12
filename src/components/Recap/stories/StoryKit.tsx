@@ -49,7 +49,7 @@ interface StoryBodyProps {
 /** Corps centré d'une carte, dans la zone laissée par `StoryFrame`. */
 export function StoryBody({children}: StoryBodyProps) {
     return (
-        <div className="flex min-h-0 flex-1 flex-col justify-center gap-4 text-center">
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5 text-center">
             {children}
         </div>
     );
