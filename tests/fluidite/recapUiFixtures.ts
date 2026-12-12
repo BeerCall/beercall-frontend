@@ -8,6 +8,14 @@
  * Toutes les années sont relatives à la date d'exécution (N, N−1), jamais un
  * littéral : les valeurs calendaires affichées sont recalculées depuis l'API
  * réelle, les fixtures restant la source des nombres.
+ *
+ * ⚠️ `page.clock.setFixedTime` (figures d'ouverture) fige `Date.now()` sans
+ * toucher aux minuteurs. Or `StoryViewer` s'appuie sur `Date.now()` pour
+ * supprimer le tap d'un maintien/glissement (`suppressTapUntilRef`) : sous
+ * horloge figée, cette fenêtre ne s'écoule jamais et **tout tap resterait
+ * bloqué après un maintien ou un drag**. Règle : sous horloge figée,
+ * uniquement des clics brefs (jamais de maintien ni de swipe) ; les gestes
+ * réels se testent sans horloge figée.
  */
 import {expect, type Page} from './base';
 import {runPython} from './backendState';

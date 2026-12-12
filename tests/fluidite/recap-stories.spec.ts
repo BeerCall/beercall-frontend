@@ -33,7 +33,6 @@ import {
 
 test('Récap — entrées, valeurs des stories et carte finale', async ({page, request}) => {
     const year = recapYear();
-    const currentYear = parisYear();
     // Hors période (mars) : seule l'entrée Profil existe.
     await page.clock.setFixedTime(offSeasonInstant());
     const fixture = createRecapFixture(year);
@@ -42,9 +41,17 @@ test('Récap — entrées, valeurs des stories et carte finale', async ({page, r
         const session = await loginAs(page, request, RECAP_USERS.alpha, RECAP_PASSWORD);
         const personal = await fetchPersonal(request, session.accessToken, year);
 
-        // Hors période : la carte de squad n'affiche aucune entrée récap.
+        // Hors période : la carte de squad n'affiche aucune entrée récap. On
+        // attend la carte d'identité (squad chargée) ET le profil, dont dépend
+        // la condition d'affichage, avant de conclure à l'absence.
+        const profileLoaded = page.waitForResponse((response) =>
+            response.url().includes('/api/auth/profile/'),
+        );
         await page.goto(`/squad/${fixture.squadA}`);
-        await expect(page.locator('canvas').first()).toBeVisible({timeout: 20_000});
+        await expect(
+            page.getByRole('heading', {name: 'Rcap Squad A'}),
+        ).toBeVisible({timeout: 20_000});
+        await profileLoaded;
         await expect(page.getByRole('button', {name: /Ton récap/})).toHaveCount(0);
 
         // Entrée permanente : Profil → Trophées → « Mon récap {année} ».
@@ -163,7 +170,6 @@ test('Récap — entrées, valeurs des stories et carte finale', async ({page, r
         await page.getByRole('button', {name: 'Revenir au récap perso'}).click();
         await expect(page).toHaveURL(/\/recap$/);
         await expectIntro(page, year);
-        expect(currentYear).toBeGreaterThan(year);
     } finally {
         purgeRecapFixture();
     }
@@ -232,6 +238,10 @@ test.describe('Récap — mouvement réduit', () => {
         try {
             await loginAs(page, request, RECAP_USERS.alpha, RECAP_PASSWORD);
             await page.emulateMedia({reducedMotion: 'reduce'});
+            // Horloge factice installée AVANT le chargement : les minuteurs du
+            // viewer sont réellement pilotés, `runFor` avancerait une
+            // auto-avance si elle existait encore.
+            await page.clock.install();
             await page.goto(`/recap/${year}`);
             await expect(recapDialog(page)).toBeVisible();
             await expectIntro(page, year);
@@ -240,8 +250,9 @@ test.describe('Récap — mouvement réduit', () => {
             await expect(disabled).toBeVisible();
             await expect(disabled).toBeDisabled();
 
-            // Aucune auto-avance en mouvement réduit (WCAG 2.2.2).
-            await page.waitForTimeout(7500);
+            // Aucune auto-avance en mouvement réduit (WCAG 2.2.2) : 7 s de
+            // minuteurs factices, au-delà de la durée d'une story.
+            await page.clock.runFor(7000);
             await expectIntro(page, year);
 
             // La navigation manuelle reste disponible.
@@ -313,9 +324,28 @@ test('Récap — décembre : icône de squad, année vide et sélecteurs en repl
         expect(await page.evaluate(() => history.length)).toBe(historyBefore);
         await advanceTo(page, /Joueurs · Rcap Squad B/);
 
+        // Squad B : la ligne du lecteur (un seul apéro) est visible avec son
+        // état court, la limite « deux dormeurs + lecteur » étant respectée.
+        await advanceTo(page, /L.hibernation · Rcap Squad B/);
+        await expect(recapDialog(page).getByText('34 jours')).toBeVisible();
+        await expect(recapDialog(page).getByText(/RcapAlpha \(toi\)/)).toBeVisible();
+        await expect(recapDialog(page).getByText('1 seul apéro')).toBeVisible();
+
         // Icônes de squad rendues telles quelles : aucune clé brute en texte.
         const dialogText = await recapDialog(page).innerText();
         expect(dialogText).not.toMatch(/\b(beer|pizza|wine)\b/);
+
+        // URLs invalides : normalisation en `replace`, jamais d'écran blanc.
+        await page.goto('/recap/abc');
+        await expect(page).toHaveURL(/\/recap$/);
+        await page.goto('/recap/2023');
+        await expect(page).toHaveURL(/\/recap$/);
+        await page.goto('/recap/squad/abc');
+        await expect(page).toHaveURL(/\/recap$/);
+        await page.goto(`/recap/squad/${fixture.squadA}?year=2023`);
+        await expect(page).toHaveURL(
+            new RegExp(`/recap/squad/${fixture.squadA}$`),
+        );
     } finally {
         purgeRecapFixture();
     }
@@ -364,7 +394,6 @@ test('Récap — accès squad : 404, 1 membre, boutique sans apéro, non-membre'
             timezoneId: 'Europe/Paris',
         });
         const outsiderPage = await outsiderContext.newPage();
-        await outsiderPage.clock.setFixedTime(decemberInstant());
         await loginAs(outsiderPage, request, RECAP_USERS.outsider, RECAP_PASSWORD);
         await outsiderPage.goto(`/recap/squad/${fixture.squadA}?year=${year}`);
         await expect(
@@ -372,10 +401,9 @@ test('Récap — accès squad : 404, 1 membre, boutique sans apéro, non-membre'
         ).toBeVisible();
         await expect(outsiderPage.getByText('Tu ne fais pas partie de cette squad.')).toBeVisible();
 
-        // Hors squad, même en décembre : ni icône de carte ni entrée Profil.
-        await outsiderPage.goto('/dashboard');
-        await expect(outsiderPage.locator('[data-bottom-nav]')).toBeVisible({timeout: 20_000});
-        await expect(outsiderPage.getByRole('button', {name: /Ton récap/})).toHaveCount(0);
+        // Hors squad : aucune entrée dans Profil. Elle dépend de
+        // `stats.aperos_joined` (0 ici), donc l'assertion est réelle ; l'icône
+        // de carte, elle, n'existerait que par construction (pas de carte).
         await outsiderPage.goto('/profile');
         await outsiderPage.getByRole('button', {name: 'Trophées', exact: true}).click();
         await expect(
@@ -388,15 +416,19 @@ test('Récap — accès squad : 404, 1 membre, boutique sans apéro, non-membre'
     }
 });
 
-test('Récap — ouverture avant squad chargée (anti-crash) et Bardex suspendu', async ({page, request}) => {
+test('Récap — classements différés et Bardex suspendu pendant les stories', async ({page, request}) => {
     const year = recapYear();
+    // On garde la révélation Bardex en attente de la fixture : c'est elle que
+    // l'hôte doit taire pendant le récap.
     createRecapFixture(year);
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     try {
         await loginAs(page, request, RECAP_USERS.alpha, RECAP_PASSWORD);
 
-        // La requête squad traîne : le récap perso s'affiche avant elle.
+        // La requête squad traîne : tant qu'elle est en vol, `squadPending`
+        // maintient l'écran « Ton récap arrive… » même une fois le récap perso
+        // chargé, puis le viewer s'ouvre.
         await page.route('**/api/recap/squads/**', async (route) => {
             await new Promise((resolve) => setTimeout(resolve, 1200));
             await route.continue();
@@ -408,9 +440,8 @@ test('Récap — ouverture avant squad chargée (anti-crash) et Bardex suspendu'
         await expect(page.getByRole('heading', {name: 'Ton récap arrive…'})).toBeVisible();
         await expect(storyHeading(page)).toHaveText(`Ton année BeerCall ${year}`, {timeout: 20_000});
         await reveals;
-        await page.waitForTimeout(400);
 
-        // Aucun crash 'spenders' : le récap perso reste lisible sans la squad.
+        // L'hôte Bardex est suspendu sous les stories (C2), pas seulement caché.
         await expect(recapDialog(page)).toHaveCount(1);
         await expect(
             page.getByRole('dialog', {name: /Nouveau bar détecté|Carte débloquée/}),
@@ -421,6 +452,10 @@ test('Récap — ouverture avant squad chargée (anti-crash) et Bardex suspendu'
         await advanceTo(page, /Joueurs · Rcap Squad A/);
         await advanceTo(page, /À l.année prochaine/);
         await expect(page.getByRole('link', {name: 'Classements'})).toBeVisible();
+        // Toujours suspendu après plusieurs secondes de lecture.
+        await expect(
+            page.getByRole('dialog', {name: /Nouveau bar détecté|Carte débloquée/}),
+        ).toHaveCount(0);
 
         // Hors du récap, la révélation Bardex reprend : l'hôte était suspendu.
         await page.keyboard.press('Escape');
@@ -428,6 +463,113 @@ test('Récap — ouverture avant squad chargée (anti-crash) et Bardex suspendu'
             page.getByRole('dialog', {name: /Nouveau bar détecté|Carte débloquée/}),
         ).toBeVisible({timeout: 20_000});
         expect(pageErrors, `erreurs de page : ${pageErrors.join(' | ')}`).toEqual([]);
+    } finally {
+        purgeRecapFixture();
+    }
+});
+
+test('Récap — squad sans classement : récap perso seul, sans crash', async ({page, request}) => {
+    const year = recapYear();
+    createRecapFixture(year);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    try {
+        // RcapSingle n'a pas de squad à deux membres : `activeSquadId` reste
+        // null, donc la requête squad est désactivée. C'est exactement le cas
+        // qui plantait avant les clés React Query séparées (c03c1a7).
+        await loginAs(page, request, RECAP_USERS.single, RECAP_PASSWORD);
+        await page.goto(`/recap/${year}`);
+        await expect(recapDialog(page)).toBeVisible({timeout: 20_000});
+        await expectIntro(page, year);
+        await expect(recapDialog(page).getByText('Une année qui commence à peine.')).toBeVisible();
+        await pausePlayback(page);
+
+        // On déroule toute la séquence : aucune story de classement de squad.
+        const titles: string[] = [];
+        for (let step = 0; step < 12; step += 1) {
+            const heading = storyHeading(page);
+            const text = (await heading.textContent()) ?? '';
+            titles.push(text);
+            if (/Ta personnalité apéro/.test(text)) {
+                await expect(recapDialog(page).getByText('Le Petit Nouveau')).toBeVisible();
+            }
+            if (/À l.année prochaine/.test(text)) break;
+            await page.getByRole('button', {name: 'Story suivante'}).click();
+        }
+        expect(titles.length, `stories : ${titles.join(' | ')}`).toBeGreaterThan(2);
+        expect(titles.join(' | ')).not.toMatch(/Joueurs|La piscine|La boutique|hibernation/);
+
+        // Carte finale : lieu fétiche de type `name` et personnalité primo-arrivant.
+        await expect(recapDialog(page).getByText('Ton QG : Solo')).toBeVisible();
+        await expect(recapDialog(page).getByText('Le Petit Nouveau')).toBeVisible();
+        await expect(page.getByRole('link', {name: 'Classements'})).toHaveCount(0);
+        await expect(
+            recapDialog(page).getByText('Invite tes potes pour débloquer les classements.'),
+        ).toBeVisible();
+
+        expect(pageErrors, `erreurs de page : ${pageErrors.join(' | ')}`).toEqual([]);
+    } finally {
+        purgeRecapFixture();
+    }
+});
+
+test('Récap — erreurs réseau : Réessayer côté perso puis classements', async ({page, request}) => {
+    const year = recapYear();
+    createRecapFixture(year);
+    removePendingReveals();
+    try {
+        await loginAs(page, request, RECAP_USERS.alpha, RECAP_PASSWORD);
+
+        // Récap perso : 500 sur les trois tentatives, puis succès au Réessayer.
+        let meAttempts = 0;
+        await page.route('**/api/recap/me**', async (route) => {
+            meAttempts += 1;
+            if (meAttempts <= 3) {
+                await route.fulfill({
+                    status: 500,
+                    contentType: 'application/json',
+                    body: JSON.stringify({detail: 'boom'}),
+                });
+                return;
+            }
+            await route.continue();
+        });
+        await page.goto(`/recap/${year}`);
+        await expect(
+            page.getByRole('heading', {name: 'Impossible de charger ton récap'}),
+        ).toBeVisible({timeout: 20_000});
+        await page.getByRole('button', {name: 'Réessayer'}).click();
+        await expect(recapDialog(page)).toBeVisible({timeout: 20_000});
+        await expectIntro(page, year);
+        await page.unroute('**/api/recap/me**');
+
+        // Classements : même traitement. L'échec ne bloque pas les stories
+        // perso ; l'erreur est portée par la carte finale.
+        let squadAttempts = 0;
+        await page.route('**/api/recap/squads/**', async (route) => {
+            squadAttempts += 1;
+            if (squadAttempts <= 3) {
+                await route.fulfill({
+                    status: 500,
+                    contentType: 'application/json',
+                    body: JSON.stringify({detail: 'boom'}),
+                });
+                return;
+            }
+            await route.continue();
+        });
+        await page.goto(`/recap/${year}`);
+        await expect(recapDialog(page)).toBeVisible({timeout: 20_000});
+        await expectIntro(page, year);
+        await pausePlayback(page);
+        await advanceTo(page, /À l.année prochaine/);
+        await expect(
+            page.getByText(/Les classements de la squad n.ont pas pu être chargés/),
+        ).toBeVisible();
+        await page.getByRole('button', {name: 'Réessayer'}).click();
+        // Le viewer reste sur place ; les stories de classement s'insèrent.
+        await advanceTo(page, /À l.année prochaine/);
+        await expect(page.getByRole('link', {name: 'Classements'})).toBeVisible({timeout: 20_000});
     } finally {
         purgeRecapFixture();
     }
