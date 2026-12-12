@@ -173,7 +173,7 @@ export default function Dashboard() {
                 <div className="absolute top-[calc(8px_+_var(--app-top-inset))] inset-x-0 px-4 z-50 flex flex-col items-center gap-2 pointer-events-none">
                     {dashboard.id && (
                         <div data-dashboard-identity
-                             className="pointer-events-auto w-fit max-w-[calc(100vw_-_32px)] bg-white text-gray-900 px-4 py-3 rounded-[2rem] shadow-xl border-2 flex flex-col items-center text-center gap-2 transition-all"
+                             className="pointer-events-auto w-fit max-w-[calc(100vw_-_32px)] bg-white text-gray-900 px-8 py-3 rounded-[2rem] shadow-xl border-2 flex flex-col items-center text-center gap-2 transition-all"
                              style={{borderColor: dashboard.squadDetails?.color ? `${dashboard.squadDetails.color}40` : 'rgba(217, 119, 6, 0.25)'}}>
                             <div className="w-full min-w-0">
                                 {dashboard.squadDetails && (
@@ -197,7 +197,7 @@ export default function Dashboard() {
                                     {dashboard.squadDetails?.invite_code && (
                                         <button onClick={dashboard.handleCopyCode}
                                                 aria-label={dashboard.squadDetails.invite_code}
-                                                className="shrink-0 flex items-center gap-2 bg-gray-100 hover:bg-gray-200 px-2 py-1.5 rounded-full transition-all group active:scale-95"
+                                                className="shrink-0 flex items-center gap-2 bg-gray-100 hover:bg-gray-200 px-4 py-1.5 rounded-full transition-all group active:scale-95"
                                                 title="Copier le code">
                                             <Key size={12} style={{color: dashboard.squadDetails?.color || '#D97706'}}/>
                                             <span className="font-black tracking-[0.25em] text-gray-700 text-xs pt-[2px]">{dashboard.squadDetails.invite_code}</span>

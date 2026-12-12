@@ -42,9 +42,9 @@ export interface RecapStoryData {
 /** Titre de story squad avec l'icône de la squad, jamais sa clé brute. */
 function squadTitle(icon: string, label: string, name: string) {
     return (
-        <span className="inline-flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 items-center gap-1.5">
             <SquadIcon squadKey={icon} size={14}/>
-            <span className="truncate">{label} · {name}</span>
+            <span className="min-w-0 truncate">{label} · {name}</span>
         </span>
     );
 }

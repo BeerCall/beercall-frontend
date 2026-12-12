@@ -94,6 +94,16 @@ export default function BardexPanel({
     // progression, recherche) est collante au-dessus de la grille (M1).
     const [filtersOpen, setFiltersOpen] = useState(false);
     const filtersRef = useRef<HTMLDivElement>(null);
+    const [isWide, setIsWide] = useState(
+        () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches,
+    );
+
+    useEffect(() => {
+        const media = window.matchMedia('(min-width: 1024px)');
+        const update = () => setIsWide(media.matches);
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, []);
 
     const cities = useMemo<BardexCityProgress[]>(() => collection?.cities ?? [], [collection]);
 
@@ -415,9 +425,9 @@ export default function BardexPanel({
                                 <select
                                     value={district}
                                     onChange={(event) => setDistrict(event.target.value)}
-                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] max-lg:text-base font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
+                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] max-lg:text-base font-black uppercase tracking-normal lg:tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
                                 >
-                                    <option value="all">Quartier · tous ({districtAllCount})</option>
+                                    <option value="all">{isWide ? 'Quartier · tous' : 'Quartier'} ({districtAllCount})</option>
                                     {districtOptions.map((value) => (
                                         <option key={value} value={value}>
                                             {value} ({districtCounts.get(value) ?? 0})
@@ -430,9 +440,9 @@ export default function BardexPanel({
                                 <select
                                     value={type}
                                     onChange={(event) => setType(event.target.value)}
-                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] max-lg:text-base font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
+                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] max-lg:text-base font-black uppercase tracking-normal lg:tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
                                 >
-                                    <option value="all">Type · tous ({typeAllCount})</option>
+                                    <option value="all">{isWide ? 'Type · tous' : 'Type'} ({typeAllCount})</option>
                                     {typeOptions.map((value) => (
                                         <option key={value} value={value}>
                                             {value} ({typeCounts.get(value) ?? 0})

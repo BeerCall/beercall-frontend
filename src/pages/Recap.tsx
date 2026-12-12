@@ -357,7 +357,6 @@ export default function Recap() {
                     goToYear(Number(event.target.value));
                 }}
                 className="h-11 rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
-                style={{fontSize: '16px'}}
             >
                 {yearOptions.map((option) => (
                     <option key={option} value={option} className="text-slate-900">
@@ -376,7 +375,6 @@ export default function Recap() {
                     selectSquad(Number(event.target.value));
                 }}
                 className="h-11 max-w-[7.5rem] rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
-                style={{fontSize: '16px'}}
             >
                 {squadOptions.map((option) => (
                     <option
