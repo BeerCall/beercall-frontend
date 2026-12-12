@@ -77,7 +77,12 @@ export default function StoryFrame({
                 </div>
 
                 {headerSelectors ? (
-                    <div className="hide-scrollbar mt-1.5 flex shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap">
+                    // `flex-wrap` plutôt qu'un défilement horizontal : le viewer
+                    // est en `touch-none`, un `overflow-x-auto` y serait
+                    // inutilisable au doigt. En pratique l'en-tête tient sur une
+                    // seule rangée à 428 px ; le retour à la ligne n'est qu'un
+                    // filet pour les écrans plus étroits.
+                    <div className="mt-1.5 flex shrink-0 flex-wrap items-center gap-1.5">
                         {headerSelectors}
                     </div>
                 ) : null}
