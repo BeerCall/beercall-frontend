@@ -38,6 +38,7 @@ Ce fichier définit les directives strictes, l'architecture et les conventions p
   - Privilégier les composants purs (stateless) dans `components/` et la composition avec le store ou React Query dans `pages/` ou `hooks/`.
 - **CSS / Styling** :
   - Pas de fichiers CSS classiques ou de modules (sauf config globale). Utiliser exclusivement les classes utilitaires de **Tailwind CSS**.
+  - **Champs de saisie et iOS** : tout `input`, `textarea` ou `select` doit avoir une police calculée d'au moins **16 px sur mobile**, sinon Safari iOS zoome au focus. Méthode retenue : classe Tailwind `text-base` (1rem = 16 px), restreinte au mobile via `max-lg:text-base` quand le rendu desktop doit rester plus petit.
 
 ## 🔒 Sécurité & Gestion des Erreurs
 - **Fetching** : Les requêtes ne doivent jamais être faites en brut dans un `useEffect` mais via des custom hooks utilisant `useQuery` ou `useMutation` (React Query) pour gérer automatiquement les états de chargement (loading) et les erreurs.
