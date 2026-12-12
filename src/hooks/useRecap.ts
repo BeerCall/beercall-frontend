@@ -11,11 +11,16 @@ export const RECAP_TIME_ZONE =
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris';
 
 /**
- * Clé React Query du contrat §14.9 : `['recap', year, tz, squadId]`.
- * `squadId` vaut null pour le récap perso, l'identifiant numérique sinon.
+ * Clés React Query du récap. Perso et squad ont des espaces distincts : une
+ * requête squad désactivée (squadId null) ne doit jamais lire le récap perso
+ * en cache (sinon `spenders` est undefined et l'application plante).
  */
-export function recapQueryKey(year: number, squadId: number | null) {
-    return ['recap', year, RECAP_TIME_ZONE, squadId] as const;
+export function personalRecapQueryKey(year: number) {
+    return ['recap', 'me', year, RECAP_TIME_ZONE] as const;
+}
+
+export function squadRecapQueryKey(year: number, squadId: number | null) {
+    return ['recap', 'squad', year, RECAP_TIME_ZONE, squadId] as const;
 }
 
 /** Statut HTTP d'une erreur Axios, ou null (réseau, annulation, autre). */
@@ -42,7 +47,7 @@ function shouldRetryRecap(failureCount: number, error: unknown): boolean {
  */
 export function usePersonalRecap(year: number, enabled = true) {
     return useQuery({
-        queryKey: recapQueryKey(year, null),
+        queryKey: personalRecapQueryKey(year),
         enabled,
         queryFn: async () => {
             const response = await api.get<PersonalRecap>('/recap/me', {
@@ -63,7 +68,7 @@ export function usePersonalRecap(year: number, enabled = true) {
  */
 export function useSquadRecap(squadId: number | null, year: number) {
     return useQuery({
-        queryKey: recapQueryKey(year, squadId),
+        queryKey: squadRecapQueryKey(year, squadId),
         enabled: squadId !== null,
         queryFn: async () => {
             if (squadId === null) throw new Error('Squad requise pour ce récap.');
@@ -75,7 +80,7 @@ export function useSquadRecap(squadId: number | null, year: number) {
         // Seul un changement de squad à année égale garde les données
         // précédentes (position du viewer) ; changer d'année ne mélange rien.
         placeholderData: (previousData, previousQuery) =>
-            previousQuery?.queryKey[1] === year ? previousData : undefined,
+            previousQuery?.queryKey[2] === year ? previousData : undefined,
         retry: shouldRetryRecap,
         refetchOnWindowFocus: false,
     });
