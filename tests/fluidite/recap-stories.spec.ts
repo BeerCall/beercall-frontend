@@ -520,11 +520,12 @@ test('Récap — erreurs réseau : Réessayer côté perso puis classements', as
     try {
         await loginAs(page, request, RECAP_USERS.alpha, RECAP_PASSWORD);
 
-        // Récap perso : 500 sur les trois tentatives, puis succès au Réessayer.
-        let meAttempts = 0;
+        // Récap perso : toutes les tentatives échouent tant que `failing` est
+        // vrai ; le clic sur Réessayer passe le drapeau à faux, sans compter
+        // les tentatives de React Query.
+        let failing = true;
         await page.route('**/api/recap/me**', async (route) => {
-            meAttempts += 1;
-            if (meAttempts <= 3) {
+            if (failing) {
                 await route.fulfill({
                     status: 500,
                     contentType: 'application/json',
@@ -538,17 +539,17 @@ test('Récap — erreurs réseau : Réessayer côté perso puis classements', as
         await expect(
             page.getByRole('heading', {name: 'Impossible de charger ton récap'}),
         ).toBeVisible({timeout: 20_000});
+        failing = false;
         await page.getByRole('button', {name: 'Réessayer'}).click();
         await expect(recapDialog(page)).toBeVisible({timeout: 20_000});
         await expectIntro(page, year);
         await page.unroute('**/api/recap/me**');
 
-        // Classements : même traitement. L'échec ne bloque pas les stories
-        // perso ; l'erreur est portée par la carte finale.
-        let squadAttempts = 0;
+        // Classements : même drapeau. L'échec ne bloque pas les stories perso ;
+        // l'erreur est portée par la carte finale.
+        let squadFailing = true;
         await page.route('**/api/recap/squads/**', async (route) => {
-            squadAttempts += 1;
-            if (squadAttempts <= 3) {
+            if (squadFailing) {
                 await route.fulfill({
                     status: 500,
                     contentType: 'application/json',
@@ -566,6 +567,7 @@ test('Récap — erreurs réseau : Réessayer côté perso puis classements', as
         await expect(
             page.getByText(/Les classements de la squad n.ont pas pu être chargés/),
         ).toBeVisible();
+        squadFailing = false;
         await page.getByRole('button', {name: 'Réessayer'}).click();
         // Le viewer reste sur place ; les stories de classement s'insèrent.
         await advanceTo(page, /À l.année prochaine/);

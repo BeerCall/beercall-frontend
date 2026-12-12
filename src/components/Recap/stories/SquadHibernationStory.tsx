@@ -23,10 +23,10 @@ interface SquadHibernationStoryProps {
 type RankedHibernation = RecapHibernationRank & {rank: number; days: number};
 type DormeurEntry = RecapHibernationRank & {state: 'single_apero' | 'never_came'};
 
-/** État court d'un dormeur, lisible sur une seule ligne. */
+/** État court d'un dormeur, lisible sur une seule ligne (textes dans SQUAD_COPY). */
 const DORMEUR_STATE: Record<DormeurEntry['state'], string> = {
-    single_apero: '1 seul apéro',
-    never_came: 'jamais venu',
+    single_apero: SQUAD_COPY.dormeurStateSingle,
+    never_came: SQUAD_COPY.dormeurStateNever,
 };
 
 /** Deux dormeurs au plus, plus la ligne du lecteur : limite commune aux branches. */
