@@ -1,13 +1,9 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion, useMotionValue, type PanInfo } from 'framer-motion';
-import { Beer, Martini, Pizza, Rocket, Ghost, Flame, Plus, Key } from 'lucide-react';
+import { Plus, Key } from 'lucide-react';
 import type { Squad } from '../../types/api';
 import { squadLabels } from '../../lib/squadLabel';
-
-const SQUAD_ICONS: Record<string, ReactNode> = {
-    beer: <Beer size={22} />, cocktail: <Martini size={22} />, pizza: <Pizza size={22} />,
-    rocket: <Rocket size={22} />, ghost: <Ghost size={22} />, fire: <Flame size={22} />,
-};
+import SquadIcon from './SquadIcon';
 
 /** Une seule rangée d'arc, 6 squads maximum visibles. */
 const VISIBLE_SQUADS = 6;
@@ -133,7 +129,7 @@ export default function SquadWheel({ squads, currentSquadId, isLoading = false, 
                                     onClick={event => { if (isTap(event)) onSelect(squad.id); }}
                                     className={`w-11 h-11 rounded-full text-white flex items-center justify-center shadow-lg ${isActive ? 'ring-4 ring-beer' : 'border-4 border-white'}`}
                                     style={{backgroundColor: squad.color || '#F59E0B'}}>
-                                {SQUAD_ICONS[squad.icon] ?? SQUAD_ICONS.beer}
+                                <SquadIcon squadKey={squad.icon} size={22}/>
                             </button>
                             <span data-squad-label data-squad-id={squad.id}
                                   className={`mt-1 w-[50px] text-center text-[11px] leading-[13px] font-bold ${labelTone} rounded whitespace-nowrap`}>

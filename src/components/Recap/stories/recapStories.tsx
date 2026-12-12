@@ -9,6 +9,7 @@
 import type {PersonalRecap, SquadRecap} from '../../../types/recap';
 import {getRecapPersonality} from '../../../lib/recapPersonality';
 import type {StoryDefinition} from '../StoryViewer';
+import SquadIcon from '../../UI/SquadIcon';
 import IntroStory from './IntroStory';
 import KeyNumbersStory from './KeyNumbersStory';
 import FirstLastStory from './FirstLastStory';
@@ -38,6 +39,16 @@ export interface RecapStoryData {
     onRetrySquad: () => void;
 }
 
+/** Titre de story squad avec l'icône de la squad, jamais sa clé brute. */
+function squadTitle(icon: string, label: string, name: string) {
+    return (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+            <SquadIcon squadKey={icon} size={14}/>
+            <span className="truncate">{label} · {name}</span>
+        </span>
+    );
+}
+
 /** Stories 11 à 14, partagées entre le récap perso et la route squad. */
 function squadStories(squad: SquadRecap): StoryDefinition[] {
     const stories: StoryDefinition[] = [];
@@ -47,14 +58,14 @@ function squadStories(squad: SquadRecap): StoryDefinition[] {
     if (squad.member_count >= 2 && hasAperos) {
         stories.push({
             id: 'squad_players',
-            title: `Joueurs · ${squad.squad.name}`,
+            title: squadTitle(squad.squad.icon, 'Joueurs', squad.squad.name),
             accent: squad.squad.color,
             durationMs: 7000,
             render: () => <SquadPlayersStory squad={squad}/>,
         });
         stories.push({
             id: 'squad_piscine',
-            title: `La piscine · ${squad.squad.name}`,
+            title: squadTitle(squad.squad.icon, 'La piscine', squad.squad.name),
             accent: '#06B6D4',
             durationMs: 7000,
             render: () => <SquadPiscineStory squad={squad}/>,
@@ -64,7 +75,7 @@ function squadStories(squad: SquadRecap): StoryDefinition[] {
     if (squad.member_count >= 2 && (hasAperos || hasSpending)) {
         stories.push({
             id: 'squad_spenders',
-            title: `La boutique · ${squad.squad.name}`,
+            title: squadTitle(squad.squad.icon, 'La boutique', squad.squad.name),
             accent: '#F59E0B',
             durationMs: 7000,
             render: () => <SquadSpendersStory squad={squad}/>,
@@ -74,7 +85,7 @@ function squadStories(squad: SquadRecap): StoryDefinition[] {
     if (squad.member_count >= 2 && hasAperos) {
         stories.push({
             id: 'squad_hibernation',
-            title: `L’hibernation · ${squad.squad.name}`,
+            title: squadTitle(squad.squad.icon, 'L’hibernation', squad.squad.name),
             accent: '#7C3AED',
             durationMs: 8000,
             render: () => <SquadHibernationStory squad={squad} timeZone={squad.period.timezone}/>,

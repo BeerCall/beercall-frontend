@@ -5,6 +5,7 @@
 
 import type {RecapStreak} from '../../../types/recap';
 import {STREAK_COPY, formatDayMonth} from '../../../lib/recapCopy';
+import SquadIcon from '../../UI/SquadIcon';
 import {Counter, StoryBody} from './StoryKit';
 
 interface StreakStoryProps {
@@ -31,7 +32,8 @@ export default function StreakStory({streak, timeZone, reducedMotion}: StreakSto
                 <p className="mt-1 text-base font-bold text-white/80">
                     {STREAK_COPY.count(streak.count)}
                 </p>
-                <p className="mt-1 text-sm font-semibold text-amber-200/90">
+                <p className="mt-1 flex items-center justify-center gap-1 text-sm font-semibold text-amber-200/90">
+                    <SquadIcon squadKey={streak.squad.icon} size={14}/>
                     {STREAK_COPY.inSquad(streak.squad.name)}
                 </p>
             </div>

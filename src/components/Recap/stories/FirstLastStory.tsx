@@ -5,6 +5,7 @@
 
 import type {PersonalRecap, RecapAperoMoment} from '../../../types/recap';
 import {FIRST_LAST_COPY, formatDayMonth} from '../../../lib/recapCopy';
+import SquadIcon from '../../UI/SquadIcon';
 import {StoryBody} from './StoryKit';
 
 interface FirstLastStoryProps {
@@ -31,8 +32,8 @@ function MomentBlock({
             <p className="mt-2 truncate text-base font-bold text-white">
                 {moment.place_name ?? FIRST_LAST_COPY.noPlace}
             </p>
-            <p className="mt-0.5 text-sm font-medium text-white/60">
-                <span aria-hidden="true">{moment.squad.icon} </span>
+            <p className="mt-0.5 flex items-center gap-1 text-sm font-medium text-white/60">
+                <SquadIcon squadKey={moment.squad.icon} size={14}/>
                 {moment.squad.name}
             </p>
             <p className="mt-1 text-sm font-semibold text-amber-200/90">{taunt}</p>

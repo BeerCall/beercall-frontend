@@ -6,6 +6,7 @@
 
 import type {RecapHibernation, RecapStreak} from '../../../types/recap';
 import {HIBERNATION_COPY, formatDayMonth} from '../../../lib/recapCopy';
+import SquadIcon from '../../UI/SquadIcon';
 import {Counter, StoryBody, Taunt} from './StoryKit';
 
 interface HibernationStoryProps {
@@ -58,7 +59,10 @@ export default function HibernationStory({
                     <p className="mt-0.5 text-sm font-medium text-white/60">
                         {formatDayMonth(unansweredStreak.from_at, timeZone)} →{' '}
                         {formatDayMonth(unansweredStreak.to_at, timeZone)} ·{' '}
-                        {unansweredStreak.squad.name}
+                        <span className="inline-flex items-center gap-1 align-middle">
+                            <SquadIcon squadKey={unansweredStreak.squad.icon} size={14}/>
+                            {unansweredStreak.squad.name}
+                        </span>
                     </p>
                     <p className="mt-1 text-sm font-semibold text-amber-200/90">
                         {HIBERNATION_COPY.unansweredTaunt}

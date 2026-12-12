@@ -8,6 +8,7 @@ import {Link} from 'react-router-dom';
 import type {PersonalRecap, SquadRecap} from '../../../types/recap';
 import type {Personality} from '../../../lib/recapPersonality';
 import {FINAL_COPY, partialLabel} from '../../../lib/recapCopy';
+import SquadIcon from '../../UI/SquadIcon';
 import {Counter, StoryBody} from './StoryKit';
 
 interface FinalStoryProps {
@@ -70,6 +71,12 @@ export default function FinalStory({
                     <span aria-hidden="true">{personality.emoji} </span>
                     {personality.name}
                 </span>
+                {squad ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-sm font-bold text-white/80">
+                        <SquadIcon squadKey={squad.squad.icon} size={14}/>
+                        {squad.squad.name}
+                    </span>
+                ) : null}
                 {bestFriend ? (
                     <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-sm font-bold text-white/80">
                         {FINAL_COPY.bestFriend(bestFriend.user.username)}

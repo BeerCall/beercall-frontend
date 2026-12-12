@@ -42,7 +42,7 @@ export interface StoryRenderContext {
 export interface StoryDefinition {
     /** Identifiant stable (sert aussi de clé de remontage de la carte). */
     id: string;
-    title: string;
+    title: ReactNode;
     subtitle?: string;
     /** Couleur d'accent du fond, `#RRGGBB`. */
     accent?: string;

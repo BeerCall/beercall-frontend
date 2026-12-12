@@ -1,7 +1,7 @@
 ﻿import React, { Suspense, useEffect, useState } from 'react';
 import Navbar from '../components/UI/Navbar';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Check, Copy, Key, BellRing, Trophy } from 'lucide-react';
+import { Check, Copy, Key, BellRing, RotateCcw, Play } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDashboard } from '../hooks/useDashboard';
 import { MapSection } from '../components/Dashboard/MapSection';
@@ -18,7 +18,6 @@ import '../worlds/firstOpenMeasurement';
 import { WorldPreparationBadge } from 'virtual:world-probe';
 import { useScreenEdgeColors } from '../lib/screenEdgeColors';
 import { getRecapOpening } from '../lib/recapOpening';
-import RecapBanner from '../components/Recap/RecapBanner';
 
 const GameScreen = React.lazy(recoverableImport(() => import('./GameScreen'), 'GameScreen'));
 const CreateSquadModal = React.lazy(recoverableImport(() => import('../components/Modals/CreateSquadModal'), 'CreateSquadModal'));
@@ -27,6 +26,16 @@ const JoinSquadModal = React.lazy(recoverableImport(() => import('../components/
 const RespondBeerCallModal = React.lazy(recoverableImport(() => import('../components/Modals/RespondBeerCallModal'), 'RespondBeerCallModal'));
 const SelectWorldModal = React.lazy(recoverableImport(() => import('../components/Modals/SelectWorldModal'), 'SelectWorldModal'));
 const ScheduleAperoModal = React.lazy(recoverableImport(() => import('../components/Modals/ScheduleAperoModal'), 'ScheduleAperoModal'));
+
+/** Icône discrète « rejouer » : flèche circulaire + triangle play centré. */
+function RecapReplayIcon() {
+    return (
+        <span className="relative inline-flex items-center justify-center" aria-hidden="true">
+            <RotateCcw size={20} strokeWidth={2.2}/>
+            <Play size={8} strokeWidth={0} fill="currentColor" className="absolute"/>
+        </span>
+    );
+}
 
 export default function Dashboard() {
     const routeActive = useDashboardActive();
@@ -43,13 +52,12 @@ export default function Dashboard() {
     const { navigate, setIsWorldsModalOpen } = dashboard;
     const [worldsRequest, setWorldsRequest] = useState<{tab: 'bar' | 'piscine' | 'dodo'; seq: number}>({tab: 'bar', seq: 0});
     const squadDetails = dashboard.squadDetails;
-    // Récap annuel : entrée compacte dans la carte d'identité en décembre (N) /
-    // janvier (N−1), et accès « Classements {année} » dans la même rangée.
+    // Récap annuel : entrée icône discrète dans la carte d'identité en
+    // décembre (N) / janvier (N−1).
     // Proxy assumé : `stats.aperos_joined` est un cumul de vie, sans endpoint
     // annuel ici ; une année sans apéro retombe sur l'écran vide du récap.
     const recapOpening = getRecapOpening();
-    const recapUserId = dashboard.profile?.id ?? null;
-    const canPromptRecap = recapUserId !== null && (dashboard.profile?.stats.aperos_joined ?? 0) > 0;
+    const canPromptRecap = (dashboard.profile?.stats.aperos_joined ?? 0) > 0;
 
     // Deeplink de notification de réaction (excuse Piscine) : n'ouvre que si
     // la squad chargée correspond à la route et si l'apéro appartient à la squad.
@@ -184,12 +192,12 @@ export default function Dashboard() {
                                     </div>
                                 )}
                             </div>
-                            {(dashboard.squadDetails?.invite_code || dashboard.squadDetails || (recapUserId !== null && recapOpening.isOpen && canPromptRecap)) && (
+                            {(dashboard.squadDetails?.invite_code || (dashboard.squadDetails && recapOpening.isOpen && canPromptRecap)) && (
                                 <div className="flex flex-wrap items-center justify-center gap-2">
                                     {dashboard.squadDetails?.invite_code && (
                                         <button onClick={dashboard.handleCopyCode}
                                                 aria-label={dashboard.squadDetails.invite_code}
-                                                className="shrink-0 flex min-h-11 items-center gap-2 bg-gray-100 hover:bg-gray-200 px-2 rounded-full transition-all group active:scale-95"
+                                                className="shrink-0 flex items-center gap-2 bg-gray-100 hover:bg-gray-200 px-2 py-1.5 rounded-full transition-all group active:scale-95"
                                                 title="Copier le code">
                                             <Key size={12} style={{color: dashboard.squadDetails?.color || '#D97706'}}/>
                                             <span className="font-black tracking-[0.25em] text-gray-700 text-xs pt-[2px]">{dashboard.squadDetails.invite_code}</span>
@@ -197,35 +205,18 @@ export default function Dashboard() {
                                                 <Copy size={12} className="text-gray-400 group-hover:text-gray-700 transition-colors"/>}
                                         </button>
                                     )}
-                                    {dashboard.squadDetails && (
-                                        <button type="button" data-squad-recap-link
-                                                onClick={() => dashboard.navigate(`/recap/squad/${dashboard.id}?year=${recapOpening.year}`)}
-                                                aria-label={`Classements de la squad ${recapOpening.year}`}
-                                                className="shrink-0 flex h-11 w-11 items-center justify-center bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-full text-amber-800 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-beer"
-                                                title={`Classements de la squad ${recapOpening.year}`}>
-                                            <Trophy size={16} aria-hidden="true"/>
+                                    {dashboard.squadDetails && recapOpening.isOpen && canPromptRecap && (
+                                        <button type="button"
+                                                onClick={() => dashboard.navigate('/recap')}
+                                                aria-label={`Ton récap ${recapOpening.year}`}
+                                                title={`Ton récap ${recapOpening.year}`}
+                                                className="shrink-0 -my-2 flex h-11 w-11 items-center justify-center rounded-full bg-gray-100 text-gray-700 transition-all hover:bg-gray-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-beer">
+                                            <RecapReplayIcon/>
                                         </button>
-                                    )}
-                                    {recapUserId !== null && recapOpening.isOpen && canPromptRecap && (
-                                        <RecapBanner
-                                            key={`${recapUserId}:${recapOpening.year}`}
-                                            userId={recapUserId}
-                                            year={recapOpening.year}
-                                            onOpen={() => dashboard.navigate('/recap')}
-                                        />
                                     )}
                                 </div>
                             )}
                         </div>
-                    )}
-
-                    {!dashboard.id && recapUserId !== null && recapOpening.isOpen && canPromptRecap && (
-                        <RecapBanner
-                            key={`${recapUserId}:${recapOpening.year}`}
-                            userId={recapUserId}
-                            year={recapOpening.year}
-                            onOpen={() => dashboard.navigate('/recap')}
-                        />
                     )}
 
                     {dashboard.showPushBanner && (

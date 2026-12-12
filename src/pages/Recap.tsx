@@ -10,6 +10,7 @@ import {usePersonalRecap, useSquadRecap, recapErrorStatus} from '../hooks/useRec
 import {availableRecapYears, defaultRecapYear, isRecapYearInRange, isRecapYearSelectable} from '../lib/recapOpening';
 import {SQUAD_COPY} from '../lib/recapCopy';
 import {useGameUIStore} from '../store/useGameUIStore';
+import SquadIcon from '../components/UI/SquadIcon';
 
 interface RecapStateScreenProps {
     icon: ReactNode;
@@ -144,6 +145,13 @@ export default function Recap() {
     const activeSquadId = needsDefaultSquad
         ? (routeSquadId ?? selectedSquadId ?? defaultSquadId)
         : null;
+    const activeSquadOption = useMemo(
+        () =>
+            squadOptions.find(
+                (item) => Number(item.id.replace(/^sq_/, '')) === activeSquadId,
+            ) ?? null,
+        [activeSquadId, squadOptions],
+    );
     const squadQuery = useSquadRecap(activeSquadId, year);
     const {refetch: refetchSquad} = squadQuery;
 
@@ -348,7 +356,8 @@ export default function Recap() {
                 onChange={(event) => {
                     goToYear(Number(event.target.value));
                 }}
-                className="h-11 rounded-full border border-white/20 bg-white/10 px-2 text-sm font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                className="h-11 rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                style={{fontSize: '16px'}}
             >
                 {yearOptions.map((option) => (
                     <option key={option} value={option} className="text-slate-900">
@@ -366,7 +375,8 @@ export default function Recap() {
                 onChange={(event) => {
                     selectSquad(Number(event.target.value));
                 }}
-                className="h-11 max-w-[7.5rem] rounded-full border border-white/20 bg-white/10 px-2 text-sm font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                className="h-11 max-w-[7.5rem] rounded-full border border-white/20 bg-white/10 px-2 text-base font-extrabold text-white outline-none transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                style={{fontSize: '16px'}}
             >
                 {squadOptions.map((option) => (
                     <option
@@ -378,6 +388,16 @@ export default function Recap() {
                     </option>
                 ))}
             </select>
+        ) : null;
+
+    const squadSelectorIcon =
+        squadSelector && activeSquadOption ? (
+            <span
+                aria-hidden="true"
+                className="flex h-11 w-6 shrink-0 items-center justify-center text-white/80"
+            >
+                <SquadIcon squadKey={activeSquadOption.icon} size={16}/>
+            </span>
         ) : null;
 
     const squadPlaceholder = squadQuery.isPlaceholderData;
@@ -403,6 +423,7 @@ export default function Recap() {
                 <>
                     {squadBack}
                     {yearSelector}
+                    {squadSelectorIcon}
                     {squadSelector}
                     {/* Zone toujours présente : VoiceOver n'annonce que les changements de contenu. */}
                     <span
