@@ -273,7 +273,7 @@ export default function RespondBeerCallModal({
                                         placeholder="J'ai aqua-poney..."
                                         value={excuse}
                                         onChange={(e) => setExcuse(e.target.value)}
-                                        className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-gray-900 focus:outline-none font-bold text-sm transition-all resize-none h-32"
+                                        className="w-full p-5 rounded-2xl bg-gray-50 border-4 border-transparent focus:border-gray-900 focus:outline-none font-bold text-sm max-lg:text-base transition-all resize-none h-32"
                                     />
                                 </div>
                                 <button

@@ -323,7 +323,7 @@ export default function BardexPanel({
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder="Rechercher un bar, un quartier…"
                                 aria-label="Rechercher une carte"
-                                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-1.5 pl-9 pr-9 text-xs font-bold text-gray-800 placeholder:text-gray-400 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer [&::-webkit-search-cancel-button]:hidden"
+                                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-1.5 pl-9 pr-9 text-xs max-lg:text-base font-bold text-gray-800 placeholder:text-gray-400 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer [&::-webkit-search-cancel-button]:hidden"
                             />
                             {query.length > 0 && (
                                 <button
@@ -415,7 +415,7 @@ export default function BardexPanel({
                                 <select
                                     value={district}
                                     onChange={(event) => setDistrict(event.target.value)}
-                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
+                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] max-lg:text-base font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
                                 >
                                     <option value="all">Quartier · tous ({districtAllCount})</option>
                                     {districtOptions.map((value) => (
@@ -430,7 +430,7 @@ export default function BardexPanel({
                                 <select
                                     value={type}
                                     onChange={(event) => setType(event.target.value)}
-                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
+                                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-[10px] max-lg:text-base font-black uppercase tracking-wider text-gray-700 focus:border-beer focus:bg-white focus:outline-none focus:ring-1 focus:ring-beer"
                                 >
                                     <option value="all">Type · tous ({typeAllCount})</option>
                                     {typeOptions.map((value) => (

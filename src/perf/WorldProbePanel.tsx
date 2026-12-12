@@ -655,7 +655,7 @@ function WorldProbePanelComponent({ worlds, sceneReady, readyWorlds }: WorldProb
                         value={json}
                         rows={6}
                         onFocus={(event) => event.currentTarget.select()}
-                        className="mt-2 w-full resize-y rounded-lg bg-black/40 p-2 font-mono text-[10px] leading-relaxed text-white/80"
+                        className="mt-2 w-full resize-y rounded-lg bg-black/40 p-2 font-mono text-[10px] max-lg:text-base leading-relaxed text-white/80"
                     />
                 </div>
             </div>
